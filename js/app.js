@@ -15,7 +15,7 @@ const FOLD = Object.fromEntries(FOLDER.map(f => [f.f, f]));
 /* ---------- Penyimpanan ---------- */
 let S;
 function blank() {
-  return { sekolah: { ...SEKOLAH_DEFAULT, upd: 0 }, items: {}, custom: [], deleted: {}, dka: {}, guru: [], tahap: {}, pjFolder: {}, theme: "" };
+  return { sekolah: { ...SEKOLAH_DEFAULT, upd: 0 }, items: {}, custom: [], deleted: {}, dka: {}, guru: [], tahap: {}, pjFolder: {}, isian: {}, sim: {}, theme: "" };
 }
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
@@ -53,8 +53,11 @@ function fmtDate(d) { if (!d) return ""; try { return new Date(d + "T00:00:00").
 /* ---------- Router ---------- */
 const PAGES = {
   dasbor: ["Dasbor", "Ringkasan kesiapan akreditasi", pDasbor],
+  kesiapan: ["Pusat Kesiapan", "Apa yang sudah, apa yang kurang, apa yang harus dikerjakan", pKesiapan],
+  buat: ["Pembuat Dokumen", "Isi formulir → dokumen Word/Excel berkop siap diedit", pBuat],
   berkas: ["Berkas A–M", "Ceklis dokumen sesuai folder BERKAS AKREDITASI 2027", pBerkas],
   instrumen: ["Instrumen & DKA", "4 komponen · 14 butir visitasi (IA 2024 revisi 2025)", pInstrumen],
+  simulasi: ["Simulasi Visitasi", "Latihan wawancara asesor per butir", pSimulasi],
   perangkat: ["Perangkat Ajar Guru", "Kelengkapan perangkat setiap guru", pPerangkat],
   tahapan: ["Tahapan & Jadwal", "Langkah menuju visitasi", pTahapan],
   asesor: ["Mode Asesor", "Tampilan rapi untuk ditunjukkan saat visitasi", pAsesor],
@@ -66,6 +69,7 @@ function route() {
   const [r, arg] = (location.hash.slice(1) || "dasbor").split("/");
   const P = PAGES[r] || PAGES.dasbor;
   if (r === "berkas" && arg) state.folder = arg;
+  if (r === "buat") state.buatId = arg || "";
   $("#pageTitle").textContent = P[0]; $("#pageSub").textContent = P[1];
   document.title = P[0] + " — Akreditasi " + S.sekolah.nama;
   $$("#menu a").forEach(a => a.classList.toggle("on", a.dataset.r === (PAGES[r] ? r : "dasbor")));
@@ -107,6 +111,9 @@ function pDasbor() {
     </div>
   </section>
 
+  ${(() => { const K = kesiapan(), [lab, col] = label(K.skor); return `<div class="card sec prio"><div class="sec-h"><h2>Prioritas sekarang</h2><a href="#kesiapan" class="btn btn-sm btn-ghost">Skor kesiapan <b style="color:${col};margin:0 2px 0 4px">${K.skor}</b>/100 · ${lab} →</a></div>
+    <ul class="isu-list">${K.isu.slice(0, 5).map(isuHTML).join("") || '<li class="muted">Tidak ada masalah tersisa.</li>'}</ul>
+    ${K.isu.length > 5 ? `<div style="text-align:right;margin-top:8px"><a href="#kesiapan">Lihat ${K.isu.length - 5} hal lain yang kurang →</a></div>` : ""}</div>`; })()}
   <div class="grid g4 sec">
     <div class="card kpi"><div class="k">Total berkas</div><div class="v">${st.n}</div><div class="d">13 folder A–M</div></div>
     <div class="card kpi"><div class="k">Lengkap</div><div class="v" style="color:var(--ok)">${st.c[2] + st.c[3]}</div><div class="d">${st.c[3]} sudah diverifikasi tim</div></div>
@@ -146,7 +153,7 @@ function pDasbor() {
 function pBerkas() {
   const all = allItems();
   const q = state.q.toLowerCase();
-  let list = all.filter(i => (state.folder === "SEMUA" || i.f === state.folder) && (state.status === "" || String(i.s) === state.status) && (!q || (i.n + " " + i.pj + " " + i.c).toLowerCase().includes(q)));
+  let list = all.filter(i => (state.folder === "SEMUA" || i.f === state.folder) && (state.status === "" || String(i.s) === state.status) && (!state.nolink || (i.s >= 2 && !safeUrl(i.u))) && (!q || (i.n + " " + i.pj + " " + i.c).toLowerCase().includes(q)));
   const f = FOLD[state.folder];
   const st = stats(f ? all.filter(i => i.f === f.f) : all);
   return `
@@ -157,6 +164,7 @@ function pBerkas() {
   </div>
   <div class="toolbar">
     <select class="in" id="fStatus" aria-label="Saring status"><option value="">Semua status</option>${STATUS.map((s, i) => `<option value="${i}" ${state.status === String(i) ? "selected" : ""}>${s}</option>`).join("")}</select>
+    <label style="display:flex;gap:6px;align-items:center;font-size:.88rem;margin:0"><input type="checkbox" id="fNolink" ${state.nolink ? "checked" : ""}> ada tapi belum bertautan</label>
     <span class="sp"></span>
     <a class="btn btn-ghost" href="${f ? (TPLZ[f.f] || TPLZ.semua) : TPLZ.semua}" download>⬇ Templat ${f ? "folder " + f.f : "semua"} (zip)</a>
     <button class="btn btn-ghost" id="csv">Unduh Excel (CSV)</button>
@@ -167,13 +175,14 @@ function pBerkas() {
   ${list.map(i => `<tr class="it" data-edit="${i.id}"><td><div class="nm">${esc(i.n)} ${i.w ? '<span class="chip w">Wajib Sispena</span>' : ""}</div><div class="sub">${i.f} · ${esc(FOLD[i.f]?.nama || "")}${i.t ? " · tenggat " + fmtDate(i.t) : ""}${i.c ? " · " + esc(i.c.slice(0, 70)) : ""}</div></td>
   <td class="hm">${chips(i.b) || '<span class="sub">—</span>'}</td><td class="hm sub">${esc(i.pj || "—")}</td>
   <td><select class="sel-s" data-st="${i.id}" aria-label="Status ${esc(i.n)}">${STATUS.map((s, k) => `<option value="${k}" ${i.s === k ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-  <td>${tplLink(i.id) || '<span class="sub">—</span>'}</td>
+  <td>${TPL[i.id] ? `<a class="tpl" href="#buat/${i.id}" title="Isi formulir lalu unduh">✎ Buat</a> ${tplLink(i.id)}` : '<span class="sub">—</span>'}</td>
   <td>${safeUrl(i.u) ? `<a class="drive" href="${esc(i.u)}" target="_blank" rel="noopener">Buka ↗</a>` : '<span class="sub">—</span>'}</td></tr>`).join("")}
   </tbody></table>` : `<div class="empty">Tidak ada berkas yang cocok.</div>`}
   </div>
   <p class="muted" style="font-size:.85rem;margin-top:12px">Klik baris untuk mengisi tautan Google Drive, penanggung jawab, tenggat, dan catatan. Status "Ada" awal = berkas sudah ditemukan di folder BERKAS AKREDITASI 2027.</p>`;
 }
 
+const qcekHTML = v => { const q = dkaCek(v); return `<span class="chip ${q.w >= 150 ? "ok" : ""}">${q.w >= 150 ? "✓" : "○"} ≥150 kata</span>` + DKA_CEK.map(c => `<span class="chip ${c[2].test(v || "") ? "ok" : ""}">${c[2].test(v || "") ? "✓" : "○"} ${c[1]}</span>`).join("") + `<span class="chip"><b>${Math.round(q.skor * 100)}%</b> kuat</span>`; };
 /* ---------- Halaman: Instrumen ---------- */
 function pInstrumen() {
   const all = allItems();
@@ -195,6 +204,12 @@ function pInstrumen() {
           <label for="dka${b.no}">Narasi DKA — Butir ${b.no}</label>
           <textarea class="in dka" id="dka${b.no}" data-dka="${b.no}" rows="9" placeholder="Contoh: Di SMKI At-Tadzkir Nur Ghazali, setiap pembelajaran diawali … (apa yang dilakukan, siapa, seberapa sering, dampaknya pada murid, buktinya di mana).">${esc(d)}</textarea>
           <div class="muted" style="font-size:.8rem;margin-top:-8px"><span data-cnt="${b.no}">${d.trim().split(/\s+/).filter(Boolean).length}</span> kata · tersimpan otomatis${S.dka[b.no]?.upd ? " · " + new Date(S.dka[b.no].upd).toLocaleString("id-ID") : ""}</div>
+          <div class="qcek" data-q="${b.no}">${qcekHTML(d)}</div>
+          <details class="hint bantu" data-bantu="${b.no}"><summary>✎ Bantu susun narasi DKA</summary>
+            <p class="muted" style="font-size:.84rem;margin:.2em 0 .6em">Isi poin singkat; web merangkainya menjadi paragraf lalu menambahkannya ke narasi.</p>
+            ${[["praktik", "Praktik baik yang dilakukan", "mis. pembelajaran berbasis proyek dengan klien UMKM desa"], ["pelaku", "Siapa yang melakukan", "mis. guru produktif DKV bersama murid kelas XI"], ["frek", "Seberapa rutin", "mis. setiap semester, 2 proyek"], ["dampak", "Dampak nyata + data", "mis. 85% murid menyelesaikan portofolio; 12 UMKM memakai desain murid"], ["refleksi", "Refleksi & perbaikan", "mis. evaluasi tiap akhir proyek; tahun ini ditambah kurasi karya"], ["bukti", "Bukti yang bisa dilihat", ""]].map(([k, l, ph]) => `<label>${l}<input class="in" data-bk="${k}" placeholder="${esc(ph)}" value="${k === "bukti" ? esc(ev.filter(i => i.s >= 2).slice(0, 4).map(i => i.n).join(", ")) : ""}"></label>`).join("")}
+            <button type="button" class="btn btn-primary btn-sm" data-susun="${b.no}">Tambahkan ke narasi</button>
+          </details>
           <div class="note" style="margin-top:12px;font-size:.85rem"><b>Pola narasi:</b> Praktik baik apa → siapa pelakunya → seberapa rutin → dampak nyata ke murid (data/angka) → refleksi & perbaikan → bukti yang bisa dilihat asesor.</div>
         </div>
       </div></details>`;
@@ -323,6 +338,237 @@ function ttdHTML(s) {
   return `<div><span>${esc(s.kota)}, … 2026</span><span>Kepala Sekolah,</span><br><br><b>( ${esc(s.kepsek || "…………")} )</b><span>NIY. ${esc(s.niyKs || "……………")}</span></div>`;
 }
 
+/* ---------- Mesin analisis kesiapan ---------- */
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+const kata = v => (v || "").trim().split(/\s+/).filter(Boolean).length;
+const DKA_CEK = [
+  ["angka", "data/angka", /\d/],
+  ["murid", "dampak ke murid", /murid|siswa|peserta didik/i],
+  ["rutin", "frekuensi/rutinitas", /setiap|rutin|minggu|bulan|semester|tahun|harian/i],
+  ["dampak", "hasil/dampak", /meningkat|dampak|hasil|capaian|persen|%|berhasil|terbukti/i],
+  ["bukti", "bukti dokumen", /bukti|dokumen|foto|laporan|daftar hadir|notulen|tautan|portofolio|jurnal/i],
+  ["refleksi", "refleksi & perbaikan", /refleksi|evaluasi|perbaikan|tindak lanjut|ditingkatkan/i]
+];
+function dkaCek(v) {
+  const w = kata(v), ok = DKA_CEK.filter(c => c[2].test(v || "")), kurang = DKA_CEK.filter(c => !c[2].test(v || ""));
+  return { w, ok, kurang, skor: w ? Math.min(1, w / 150) * 0.5 + ok.length / DKA_CEK.length * 0.5 : 0 };
+}
+function simButir(b) {
+  const v = b.tanya.map((_, i) => S.sim[b.no + "-" + i]?.v || 0);
+  return { v, p: v.length ? v.reduce((a, x) => a + x, 0) / (2 * v.length) : 0, siap: v.filter(x => x === 2).length };
+}
+const LV = { 3: ["Kritis", "s0"], 2: ["Penting", "s1"], 1: ["Perlu", "s4"] };
+function kesiapan() {
+  const all = allItems(), ok = i => i.s >= 2;
+  const wajib = all.filter(i => i.w), wOk = wajib.filter(ok).length;
+  const butir = BUTIR.map(b => { const ev = all.filter(i => (i.b || []).includes(b.no)); return { b, ev, st: stats(ev), q: dkaCek(S.dka[b.no]?.v), sim: simButir(b) }; });
+  const ada = all.filter(ok), adaLink = ada.filter(i => safeUrl(i.u));
+  const gTot = S.guru.length * PERANGKAT.length, gOk = S.guru.reduce((a, x) => a + PERANGKAT.filter(p => x.p?.[p]).length, 0);
+  const tDone = TAHAP.filter((_, i) => S.tahap[i]?.done).length;
+  const parts = [
+    ["Dokumen wajib Sispena", 25, wajib.length ? wOk / wajib.length : 1, "#berkas", `${wOk}/${wajib.length} dokumen`],
+    ["Bukti per butir instrumen", 25, avg(butir.map(x => x.st.n ? (x.st.c[2] + x.st.c[3]) / x.st.n : 0)), "#instrumen", `rata-rata 14 butir`],
+    ["Narasi DKA 14 butir", 20, avg(butir.map(x => x.q.skor)), "#instrumen", `${butir.filter(x => x.q.skor >= .8).length}/14 butir kuat`],
+    ["Tautan Drive berkas yang ada", 10, ada.length ? adaLink.length / ada.length : 0, "#berkas", `${adaLink.length}/${ada.length} bertautan`],
+    ["Kesiapan wawancara (simulasi)", 10, avg(butir.map(x => x.sim.p)), "#simulasi", `${butir.reduce((a, x) => a + x.sim.siap, 0)}/${butir.reduce((a, x) => a + x.b.tanya.length, 0)} pertanyaan siap`],
+    ["Perangkat ajar guru", 5, gTot ? gOk / gTot : 0, "#perangkat", S.guru.length ? `${gOk}/${gTot} perangkat` : "belum ada data guru"],
+    ["Tahapan akreditasi", 5, tDone / TAHAP.length, "#tahapan", `${tDone}/${TAHAP.length} tahap`]
+  ];
+  const skor = Math.round(parts.reduce((a, [, w, p]) => a + w * p, 0));
+  const isu = [];
+  const add = (lv, kat, t, d, act) => isu.push({ lv, kat, t, d, act });
+  const actItem = i => (TPL[i.id] ? `<a class="btn btn-sm btn-gold" href="#buat/${i.id}">✎ Buat dokumen</a>` : "") + `<button class="btn btn-sm btn-ghost" data-edit="${i.id}">Ubah status/tautan</button>`;
+  const dVis = daysTo(S.sekolah.visitasi);
+  if (dVis == null) add(2, "Jadwal", "Tanggal visitasi belum diatur", "Tanpa tanggal, tenggat dan hitung mundur tidak bisa dihitung.", `<a class="btn btn-sm btn-ghost" href="#pengaturan">Atur di Pengaturan</a>`);
+  wajib.filter(i => !ok(i)).forEach(i => add(3, "Dokumen wajib", `Wajib Sispena belum lengkap: ${i.n}`, `Folder ${i.f} · diunggah ke Sispena sebelum visitasi${i.pj ? " · PJ " + i.pj : ""}`, actItem(i)));
+  all.filter(i => !ok(i) && i.t && daysTo(i.t) < 0).forEach(i => add(3, "Tenggat", `Lewat tenggat ${-daysTo(i.t)} hari: ${i.n}`, `Tenggat ${fmtDate(i.t)}${i.pj ? " · PJ " + i.pj : " · PJ belum diisi"}`, actItem(i)));
+  butir.forEach(({ b, ev, st, q, sim }) => {
+    const pct = st.pct, miss = ev.filter(i => !ok(i));
+    if (st.n && pct < 70) add(pct < 40 ? 3 : 2, "Bukti butir", `Butir ${b.no} (${b.judul}) — bukti baru ${pct}%`, `Kurang ${miss.length} berkas: ${miss.slice(0, 4).map(i => i.n).join("; ")}${miss.length > 4 ? "; …" : ""}`, `<button class="btn btn-sm btn-ghost" data-gob="${b.no}">Lihat butir ${b.no}</button>${miss[0] && TPL[miss[0].id] ? `<a class="btn btn-sm btn-gold" href="#buat/${miss[0].id}">✎ Buat yang pertama</a>` : ""}`);
+    if (!q.w) add(3, "DKA", `DKA butir ${b.no} belum ditulis`, `Narasi DKA diunggah ke Sispena. Pakai tombol "Bantu susun" agar cepat.`, `<button class="btn btn-sm btn-gold" data-gob="${b.no}">Tulis DKA ${b.no}</button>`);
+    else if (q.skor < .8) add(2, "DKA", `DKA butir ${b.no} perlu diperkuat (${q.w} kata)`, `Belum memuat: ${q.kurang.map(c => c[1]).join(", ") || "—"}${q.w < 150 ? " · idealnya ≥150 kata" : ""}`, `<button class="btn btn-sm btn-ghost" data-gob="${b.no}">Perbaiki DKA ${b.no}</button>`);
+    if (sim.p < .5) add(1, "Wawancara", `Latihan wawancara butir ${b.no} belum siap`, `${sim.siap}/${b.tanya.length} pertanyaan sudah siap dijawab.`, `<a class="btn btn-sm btn-ghost" href="#simulasi">Latihan</a>`);
+  });
+  const noLink = ada.filter(i => !safeUrl(i.u));
+  if (noLink.length) add(1, "Tautan", `${noLink.length} berkas sudah ada tetapi belum punya tautan Drive`, "Asesor tidak bisa membuka bukti tanpa tautan. Isi tautan Google Drive (akses: siapa saja yang memiliki link).", `<button class="btn btn-sm btn-ghost" data-nolink="1">Tampilkan berkasnya</button>`);
+  const noPj = all.filter(i => !ok(i) && !i.pj);
+  if (noPj.length) add(2, "Tim", `${noPj.length} berkas yang kurang belum punya penanggung jawab`, "Tetapkan PJ per folder agar pekerjaan terbagi.", `<a class="btn btn-sm btn-ghost" href="#pengaturan">Atur PJ folder</a>`);
+  const noT = all.filter(i => !ok(i) && !i.t);
+  if (noT.length) add(1, "Jadwal", `${noT.length} berkas yang kurang belum punya tenggat`, "Gunakan Bagi tenggat otomatis di halaman ini.", `<button class="btn btn-sm btn-ghost" data-autot="1">Bagi tenggat otomatis</button>`);
+  FOLDER.forEach(f => { const n = all.filter(i => i.f === f.f).length; if (n < f.target) add(1, "Folder", `Folder ${f.f} (${f.nama}) baru ${n} dari target ${f.target} isi`, "Tambahkan berkas yang memang dimiliki sekolah agar folder sesuai target.", `<a class="btn btn-sm btn-ghost" href="#berkas/${f.f}">Buka folder ${f.f}</a>`); });
+  if (!S.guru.length) add(2, "Guru", "Data perangkat ajar guru belum diisi", "Asesor biasanya meminta contoh modul ajar, ATP, asesmen dari beberapa guru.", `<a class="btn btn-sm btn-ghost" href="#perangkat">Isi perangkat guru</a>`);
+  else S.guru.forEach(g => { const k = PERANGKAT.filter(p => !g.p?.[p]); if (k.length) add(1, "Guru", `Perangkat ${g.n} belum lengkap`, "Kurang: " + k.join(", "), `<a class="btn btn-sm btn-ghost" href="#perangkat">Lengkapi</a>`); });
+  TAHAP.forEach(([t], i) => { const o = S.tahap[i] || {}; if (!o.done && o.d && daysTo(o.d) < 0) add(2, "Jadwal", `Tahap "${t}" melewati tanggal rencana`, fmtDate(o.d), `<a class="btn btn-sm btn-ghost" href="#tahapan">Buka tahapan</a>`); });
+  isu.sort((a, b) => b.lv - a.lv);
+  const kurang = all.filter(i => !ok(i));
+  return { all, parts, skor, isu, butir, kurang, dVis };
+}
+const label = s => s >= 85 ? ["Siap visitasi", "var(--ok)"] : s >= 70 ? ["Hampir siap", "#2f7d6b"] : s >= 50 ? ["Perlu kerja keras", "var(--gold)"] : ["Belum siap", "var(--no)"];
+const isuHTML = x => `<li class="isu lv${x.lv}"><div><span class="tag ${LV[x.lv][1]}">${LV[x.lv][0]}</span> <span class="chip">${esc(x.kat)}</span><b>${esc(x.t)}</b><small>${esc(x.d)}</small></div><div class="isu-act">${x.act}</div></li>`;
+
+/* ---------- Halaman: Pusat Kesiapan ---------- */
+let isuFilter = "";
+function pKesiapan() {
+  const K = kesiapan(), [lab, col] = label(K.skor);
+  const perMinggu = K.dVis > 0 ? Math.ceil(K.kurang.length / Math.max(1, K.dVis / 7)) : null;
+  const list = K.isu.filter(x => !isuFilter || String(x.lv) === isuFilter);
+  const byPj = {}; K.kurang.forEach(i => (byPj[i.pj || "Belum ada PJ"] ||= []).push(i));
+  const cnt = l => K.isu.filter(x => x.lv === l).length;
+  return `
+  <section class="hero"><div style="position:relative;z-index:1">
+    <span class="eyebrow">Analisis otomatis · diperbarui setiap ada perubahan</span>
+    <h1>Skor kesiapan ${K.skor}<small style="font-size:.5em;opacity:.7">/100</small></h1>
+    <p><b style="color:${col === "var(--no)" ? "#ffb4a8" : "var(--gold)"}">${lab}.</b> Ada <b>${K.kurang.length} berkas</b> yang belum lengkap, <b>${cnt(3)} masalah kritis</b> dan ${cnt(2)} masalah penting.${perMinggu ? ` Dengan ${K.dVis} hari tersisa, tim perlu menyelesaikan ±<b>${perMinggu} berkas per minggu</b>.` : ""}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+      <a class="btn btn-gold" href="#buat">✎ Buat dokumen yang kurang</a>
+      <button class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" id="lapDoc">Unduh laporan (Word)</button>
+      <button class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" id="lapCsv">Daftar kekurangan (Excel)</button>
+    </div></div>
+    <div class="ring" style="--p:${K.skor}"><div><span>${K.skor}</span><small>skor</small></div></div>
+  </section>
+  <p class="muted" style="font-size:.82rem;margin:12px 0 16px">Skor ini perkiraan internal untuk memantau persiapan, bukan prediksi nilai resmi. Penilaian asesor tetap berdasarkan kinerja nyata yang terlihat saat visitasi.</p>
+
+  <div class="grid g2 sec" style="align-items:start">
+    <div class="card"><div class="sec-h"><h2>Rincian skor</h2><span class="muted" style="font-size:.82rem">bobot</span></div>
+      ${K.parts.map(([n, w, p, h, d]) => `<a class="part" href="${h}"><div><b>${n}</b><small>${d}</small></div><span class="pbar"><i style="width:${Math.round(p * 100)}%;background:${p >= .85 ? "var(--ok)" : p >= .5 ? "var(--gold)" : "var(--no)"}"></i></span><span class="pv">${Math.round(w * p)}<small>/${w}</small></span></a>`).join("")}
+    </div>
+    <div class="card"><div class="sec-h"><h2>Tugas per penanggung jawab</h2><button class="btn btn-sm btn-ghost" data-autot="1">Bagi tenggat otomatis</button></div>
+      ${Object.keys(byPj).length ? Object.entries(byPj).sort((a, b) => b[1].length - a[1].length).map(([pj, l]) => `<details class="pj"><summary><b>${esc(pj)}</b><span class="tag s1">${l.length} berkas</span></summary>
+        <ul class="mini-list">${l.slice(0, 12).map(i => `<li><span>${i.f} · ${esc(i.n)}${i.t ? ` <small class="muted">· ${fmtDate(i.t)}</small>` : ""}</span>${TPL[i.id] ? `<a class="tpl" href="#buat/${i.id}">✎ Buat</a>` : ""}</li>`).join("")}${l.length > 12 ? `<li class="muted">… dan ${l.length - 12} lainnya</li>` : ""}</ul>
+        <div class="toolbar" style="margin:10px 0 0"><a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waTeks(pj, l))}">Kirim daftar via WhatsApp</a></div></details>`).join("") : `<p class="muted">Semua berkas sudah lengkap. Luar biasa!</p>`}
+    </div>
+  </div>
+
+  <section class="sec"><div class="sec-h"><h2>Yang kurang & harus dikerjakan (${K.isu.length})</h2>
+    <div class="tabs" style="margin:0">${[["", "Semua"], ["3", `Kritis (${cnt(3)})`], ["2", `Penting (${cnt(2)})`], ["1", `Perlu (${cnt(1)})`]].map(([v, t]) => `<button data-lv="${v}" class="${isuFilter === v ? "on" : ""}">${t}</button>`).join("")}</div></div>
+    ${list.length ? `<ul class="isu-list">${list.slice(0, isuAll ? 999 : 25).map(isuHTML).join("")}</ul>${list.length > 25 && !isuAll ? `<div style="text-align:center;margin-top:12px"><button class="btn btn-ghost" id="isuAll">Tampilkan semua (${list.length})</button></div>` : ""}` : `<div class="card empty">Tidak ada masalah pada tingkat ini.</div>`}
+  </section>`;
+}
+let isuAll = false;
+function waTeks(pj, l) {
+  return `*Tugas Akreditasi ${S.sekolah.nama}*\nPenanggung jawab: ${pj}\n\nBerkas yang perlu disiapkan (${l.length}):\n` + l.map((i, k) => `${k + 1}. ${i.n}${i.t ? " — tenggat " + fmtDate(i.t) : ""}`).join("\n") + `\n\nTemplat & pembuat dokumen: ${location.origin + location.pathname}#buat\nSetelah selesai, unggah ke Drive dan kirim tautannya ke koordinator. Terima kasih.`;
+}
+function autoTenggat() {
+  const K = kesiapan(); const l = K.kurang.filter(i => !i.t);
+  if (!l.length) return toast("Semua berkas yang kurang sudah punya tenggat");
+  const start = new Date(); start.setDate(start.getDate() + 7);
+  let end = S.sekolah.visitasi ? new Date(S.sekolah.visitasi + "T00:00:00") : null;
+  if (end) end.setDate(end.getDate() - 14); if (!end || end <= start) { end = new Date(start); end.setDate(end.getDate() + 49); }
+  if (!confirm(`Bagi tenggat untuk ${l.length} berkas yang belum punya tenggat, antara ${start.toLocaleDateString("id-ID")} dan ${end.toLocaleDateString("id-ID")}? Dokumen wajib Sispena dan bukti butir didahulukan. Tenggat yang sudah diisi tidak diubah.`)) return;
+  l.sort((a, b) => (b.w - a.w) || ((b.b || []).length - (a.b || []).length) || a.id.localeCompare(b.id));
+  const span = end - start;
+  l.forEach((i, k) => { const d = new Date(start.getTime() + span * (l.length > 1 ? k / (l.length - 1) : 0)); const iso = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); S.items[i.id] = { ...(S.items[i.id] || {}), t: iso, upd: now() }; });
+  save(); toast(`Tenggat dibagikan ke ${l.length} berkas`); route();
+}
+function laporanDoc() {
+  const K = kesiapan(), s = S.sekolah, [lab] = label(K.skor);
+  const tr = (cells, h) => `<tr>${cells.map(c => `<${h ? "th" : "td"} style="border:1px solid #999;padding:4px 6px;${h ? "background:#14254a;color:#fff" : ""}">${esc(c)}</${h ? "th" : "td"}>`).join("")}</tr>`;
+  const tbl = (head, rows) => `<table style="border-collapse:collapse;width:100%;font-size:10pt">${tr(head, 1)}${rows.map(r => tr(r)).join("")}</table>`;
+  return `<html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial;font-size:11pt}h1{font-size:15pt;text-align:center;margin:0}h2{font-size:12.5pt;color:#14254a;margin-top:16pt}.kop{text-align:center;border-bottom:3px double #14254a;padding-bottom:6pt;margin-bottom:10pt}</style></head><body>
+  <div class="kop"><div style="font-size:10pt">${esc((s.yayasan || "").toUpperCase())}</div><div style="font-size:15pt;font-weight:bold">${esc((s.namaResmi || s.nama).toUpperCase())}</div><div style="font-size:9pt">NPSN ${esc(s.npsn)} · ${esc(s.alamat)}</div></div>
+  <h1>LAPORAN KESIAPAN AKREDITASI</h1><p style="text-align:center">${esc(s.tahun)} · per ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
+  <p><b>Skor kesiapan internal: ${K.skor}/100 (${lab}).</b> Berkas belum lengkap: ${K.kurang.length}. ${K.dVis != null ? `Visitasi: ${fmtDate(s.visitasi)} (${K.dVis} hari lagi).` : ""}</p>
+  <h2>1. Rincian skor</h2>${tbl(["Aspek", "Capaian", "Nilai"], K.parts.map(([n, w, p, , d]) => [n, d, `${Math.round(w * p)} / ${w}`]))}
+  <h2>2. Kesiapan per butir instrumen</h2>${tbl(["Butir", "Bukti lengkap", "DKA", "Wawancara siap"], K.butir.map(x => [`${x.b.no}. ${x.b.judul}`, `${x.st.c[2] + x.st.c[3]}/${x.st.n} (${x.st.pct}%)`, x.q.w ? `${x.q.w} kata · ${Math.round(x.q.skor * 100)}%` : "belum", `${x.sim.siap}/${x.b.tanya.length}`]))}
+  <h2>3. Masalah prioritas</h2>${tbl(["No", "Tingkat", "Masalah", "Keterangan"], K.isu.filter(x => x.lv >= 2).map((x, k) => [k + 1, LV[x.lv][0], x.t, x.d]))}
+  <h2>4. Daftar berkas yang belum lengkap</h2>${tbl(["No", "Folder", "Berkas", "Butir", "Status", "PJ", "Tenggat"], K.kurang.map((i, k) => [k + 1, i.f, i.n + (i.w ? " (wajib)" : ""), (i.b || []).join(", "), STATUS[i.s], i.pj || "-", i.t ? fmtDate(i.t) : "-"]))}
+  <p style="margin-top:24pt">${esc(s.kota)}, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}<br>Kepala Sekolah,<br><br><br><br><b>${esc(s.kepsek)}</b>${s.niyKs ? "<br>NIY. " + esc(s.niyKs) : ""}</p></body></html>`;
+}
+
+/* ---------- Halaman: Pembuat Dokumen ---------- */
+let buatQ = "", buatSemua = false;
+function pBuat() {
+  const all = allItems().filter(i => TPL[i.id]);
+  const id = state.buatId, it = id && all.find(i => i.id === id);
+  const q = buatQ.toLowerCase();
+  const list = all.filter(i => (buatSemua || i.s < 2) && (!q || i.n.toLowerCase().includes(q)));
+  const g = {}; list.forEach(i => (g[i.f] ||= []).push(i));
+  return `<div class="note" style="margin-bottom:16px">Pilih dokumen, isi formulir singkat, lalu klik <b>Buat & unduh</b>. Kop, logo, nama sekolah, pejabat, nomor surat, dan tanggal langsung terpasang. Bagian yang tidak diisi tetap berwarna kuning untuk dilengkapi di Word/Excel.</div>
+  <div class="build">
+    <div class="card build-list">
+      <div class="toolbar" style="margin-bottom:10px"><input class="in" id="buatQ" type="search" placeholder="Cari dokumen…" value="${esc(buatQ)}" style="flex:1;min-width:0">
+      <label style="display:flex;gap:6px;align-items:center;font-size:.85rem;margin:0"><input type="checkbox" id="buatSemua" ${buatSemua ? "checked" : ""}> semua</label></div>
+      <div class="muted" style="font-size:.8rem;margin-bottom:6px">${list.length} dokumen ${buatSemua ? "" : "yang belum lengkap"}</div>
+      ${Object.entries(g).map(([f, l]) => `<div class="bl-f"><span class="fcode">${f}</span> ${esc(FOLD[f].nama)}</div>${l.map(i => `<a class="bl-i ${i.id === id ? "on" : ""}" href="#buat/${i.id}"><span>${esc(i.n)}${i.w ? ' <span class="chip w">Wajib</span>' : ""}</span><small>${TPL[i.id].t === "xlsx" ? "Excel" : "Word"}${S.isian[i.id] ? " · ada isian" : ""}</small></a>`).join("")}`).join("") || `<div class="empty">Tidak ada dokumen.</div>`}
+    </div>
+    <div class="card build-form" id="buatPanel">${it ? buatPanel(it) : `<div class="empty"><b style="font-size:1.1rem">Pilih dokumen di sebelah kiri</b><br>Mulailah dari yang berlabel <span class="chip w">Wajib</span> dan butir dengan bukti paling sedikit (lihat Pusat Kesiapan).</div>`}</div>
+  </div>`;
+}
+function buatPanel(it) {
+  const bs = (it.b || []).map(n => BUTIR.find(b => b.no === n)).filter(Boolean);
+  return `<span class="eyebrow">${it.f} · ${esc(FOLD[it.f]?.nama || "")} · ${TPL[it.id].t === "xlsx" ? "Excel" : "Word"}</span>
+  <h2 style="font-size:1.35rem;margin:.15em 0 .4em">${esc(it.n)}</h2>
+  <div style="margin-bottom:10px">${tag(it.s)} ${chips(it.b)} ${it.w ? '<span class="chip w">Wajib Sispena</span>' : ""}</div>
+  ${bs.length ? `<details class="hint"><summary>Apa yang dicari asesor dari dokumen ini?</summary>${bs.map(b => `<b>Butir ${b.no} · ${esc(b.judul)}</b><ul>${b.ind.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}<p class="muted" style="font-size:.84rem;margin:0">Tuliskan isi yang menggambarkan praktik nyata sekolah; asesor mencocokkan dokumen dengan wawancara & observasi.</p></details>` : ""}
+  <form id="fBuat" data-id="${it.id}"><div id="buatFields"><div class="empty">Membaca isian templat…</div></div></form>`;
+}
+const scanCache = {};
+async function isiFormBuat(it) {
+  const box = $("#buatFields"); if (!box) return;
+  let sc;
+  try { sc = scanCache[it.id] ||= await Personal.pindaiIsian(TPL[it.id].f); }
+  catch (e) { box.innerHTML = `<div class="note">Tidak bisa membaca templat (${esc(e.message)}). Periksa internet, atau <a href="${TPL[it.id].f}" download>unduh templat biasa</a>.</div>`; return; }
+  if (state.buatId !== it.id || !$("#buatFields")) return;
+  const sv = S.isian[it.id] || {}, m = sv.map || {};
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const pre = k => m[k] ?? (k === "[NUPTK/NIY]" ? S.sekolah.niyKs || "" : "");
+  const area = k => k.length > 28 || /Tambahkan|Tulis|refleksi|Contoh|kondisi|apersepsi|Bagaimana/i.test(k);
+  box.innerHTML = `
+  ${sc.nomor || sc.tanggal ? `<div class="grid2">
+    ${sc.nomor ? `<label>Nomor urut surat<input class="in" name="_nomor" value="${esc(sv.nomor || "")}" placeholder="mis. 012" inputmode="numeric"></label>` : ""}
+    <label>Tanggal dokumen<input class="in" type="date" name="_tanggal" value="${esc(sv.tanggal || today)}"></label>
+    ${sc.nomor ? `<div class="full muted" style="font-size:.82rem;margin-top:-6px">Hasil nomor: <b id="nomorPrev"></b> — bulan romawi & tahun otomatis dari tanggal.</div>` : ""}
+  </div>` : ""}
+  ${sc.isian.length ? `<h3 style="font-size:1rem;margin:14px 0 6px">Isian dokumen (${sc.isian.length})</h3>
+  ${sc.isian.map((x, k) => x.n > 1 ? `<label>${esc(x.k.slice(1, -1))} <small class="muted">(muncul ${x.n}× — tulis 1 baris untuk semua, atau ${x.n} baris untuk isi berbeda sesuai urutan di dokumen)</small><textarea class="in" rows="${Math.min(x.n, 6)}" data-ph="${k}">${esc(pre(x.k))}</textarea></label>` : `<label>${esc(x.k.slice(1, -1))}${area(x.k) ? `<textarea class="in" rows="3" data-ph="${k}">${esc(pre(x.k))}</textarea>` : `<input class="in" data-ph="${k}" value="${esc(pre(x.k))}">`}</label>`).join("")}` : `<p class="muted" style="font-size:.9rem">Templat ini tidak punya isian bernama; kop & identitas tetap otomatis.</p>`}
+  ${sc.kosong ? `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" name="_bersih" ${sv.bersih ? "checked" : ""} style="margin-top:4px"> <span>Hapus ${sc.kosong} kolom kosong bertanda [ ] (mis. sel tabel) agar dokumen bersih. <small class="muted">Biarkan tidak dicentang bila ingin mengisinya di Word/Excel.</small></span></label>` : ""}
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="_tandai" checked> Ubah status berkas jadi "Disiapkan" setelah diunduh</label>
+  <div class="toolbar" style="margin-top:12px"><button class="btn btn-primary" value="buat">⬇ Buat & unduh ${TPL[it.id].t === "xlsx" ? "Excel" : "Word"}</button><button class="btn btn-ghost" value="simpan">Simpan isian</button><button type="button" class="btn btn-ghost" data-edit="${it.id}">Isi tautan Drive</button></div>`;
+  const form = $("#fBuat");
+  const nomorPrev = () => { const n = $("#nomorPrev"); if (!n) return; const d = form._tanggal.value ? new Date(form._tanggal.value + "T00:00:00") : new Date(); n.textContent = `${form._nomor.value || "…"}/${S.sekolah.kodeSurat}/${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][d.getMonth()]}/${d.getFullYear()}`; };
+  form.oninput = nomorPrev; nomorPrev();
+  $$("[data-edit]", box).forEach(b => b.onclick = () => openEdit(b.dataset.edit));
+  const read = () => { const map = {}, multi = {}; $$("[data-ph]", form).forEach(el => { const v = el.value.trim(), x = sc.isian[el.dataset.ph]; if (v) map[x.k] = v; if (x.n > 1) multi[x.k] = 1; }); return { map, multi, nomor: form._nomor?.value.trim() || "", tanggal: form._tanggal?.value || "", bersih: !!form._bersih?.checked, upd: now() }; };
+  form.onsubmit = async e => {
+    e.preventDefault(); const isi = read(); S.isian[it.id] = isi;
+    if (e.submitter?.value === "buat") {
+      const btn = e.submitter; btn.disabled = true;
+      try { await Personal.buatDokumen(TPL[it.id].f, isi); if (form._tandai.checked && it.s === 0) { S.items[it.id] = { ...(S.items[it.id] || {}), s: 1, upd: now() }; } }
+      catch (err) { toast("Gagal membuat: " + err.message); }
+      btn.disabled = false;
+    } else toast("Isian disimpan");
+    save(); refreshSide();
+  };
+}
+
+/* ---------- Halaman: Simulasi Visitasi ---------- */
+let latih = null;
+function pSimulasi() {
+  const K = kesiapan();
+  const pool = []; BUTIR.forEach(b => b.tanya.forEach((t, i) => { if ((S.sim[b.no + "-" + i]?.v || 0) < 2) pool.push([b.no, i]); }));
+  if (!latih || (S.sim[latih[0] + "-" + latih[1]]?.v || 0) === 2) latih = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  const lb = latih && BUTIR.find(b => b.no === latih[0]);
+  const ev = lb ? allItems().filter(i => (i.b || []).includes(lb.no) && i.s >= 2) : [];
+  const V = ["Belum", "Ragu", "Siap"];
+  const tot = BUTIR.reduce((a, b) => a + b.tanya.length, 0), siap = K.butir.reduce((a, x) => a + x.sim.siap, 0);
+  return `<div class="grid g2 sec" style="align-items:start;margin-top:0">
+  <div class="card latih">${lb ? `<span class="eyebrow">Latihan acak · Butir ${lb.no} · ${esc(lb.judul)}</span>
+    <p class="q">"${esc(lb.tanya[latih[1]])}"</p>
+    <p class="muted" style="font-size:.88rem">Jawab dengan suara keras seolah di depan asesor: sebut praktik nyata, contoh, data, dan dokumen buktinya.</p>
+    <details class="hint"><summary>Lihat panduan jawaban</summary><b>Yang ingin dilihat asesor</b><ul>${lb.ind.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <b>Bukti yang bisa ditunjukkan</b><div>${ev.length ? ev.map(i => `<span class="chip">${esc(i.n)}</span>`).join("") : '<span class="muted">Belum ada bukti lengkap untuk butir ini.</span>'}</div>
+    ${(S.dka[lb.no]?.v || "").trim() ? `<b>Ringkas dari DKA Anda</b><p style="font-size:.9rem">${esc((S.dka[lb.no].v).trim().slice(0, 400))}${S.dka[lb.no].v.length > 400 ? "…" : ""}</p>` : ""}</details>
+    <div class="toolbar" style="margin-top:12px"><button class="btn btn-primary" data-lt="2">Siap menjawab</button><button class="btn btn-ghost" data-lt="1">Masih ragu</button><button class="btn btn-ghost" data-lt="0">Belum bisa</button><button class="btn btn-ghost" id="ltNext">Pertanyaan lain ↻</button></div>`
+    : `<h2>Semua pertanyaan sudah siap 🎉</h2><p class="muted">Ulangi latihan bersama guru, murid, dan orang tua yang akan diwawancarai.</p>`}
+  </div>
+  <div class="card"><div class="sec-h"><h2>${siap}/${tot} pertanyaan siap</h2></div>${bar({ n: tot, c: [0, 0, siap, 0] })}
+    <p class="muted" style="font-size:.88rem;margin:10px 0 0">Asesor mewawancarai kepala sekolah, guru, tenaga kependidikan, murid, orang tua, dan mitra dunia kerja. Latih setiap kelompok dengan pertanyaan yang sesuai, lalu tandai kesiapannya di sini.</p>
+    <ul class="mini-list" style="margin-top:10px">${K.butir.map(x => `<li><span>B${x.b.no} · ${esc(x.b.judul)}</span><span class="tag ${x.sim.p >= .85 ? "s2" : x.sim.p >= .5 ? "s1" : "s0"}">${x.sim.siap}/${x.b.tanya.length}</span></li>`).join("")}</ul></div></div>
+  ${KOMPONEN.filter(k => k.k !== "D").map(k => `<section class="sec"><span class="eyebrow" style="color:${k.warna}">Komponen ${k.k}</span><h2 style="font-size:1.25rem">${esc(k.nama)}</h2>
+    ${BUTIR.filter(b => b.k === k.k).map(b => `<div class="card simb"><div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><span class="bno" style="--c:${k.warna}">${b.no}</span><b>${esc(b.judul)}</b></div>
+      ${b.tanya.map((t, i) => { const v = S.sim[b.no + "-" + i]?.v || 0; return `<div class="simq"><span>${esc(t)}</span><span class="seg" role="group" aria-label="Kesiapan">${V.map((l, j) => `<button class="${v === j ? "on v" + j : ""}" data-sim="${b.no}-${i}" data-v="${j}">${l}</button>`).join("")}</span></div>`; }).join("")}</div>`).join("")}</section>`).join("")}`;
+}
+
 /* ---------- Dialog edit berkas ---------- */
 let editing = null;
 function openEdit(id, folderForNew) {
@@ -335,7 +581,7 @@ function openEdit(id, folderForNew) {
     f.n.value = it.n; f.s.value = it.s; f.t.value = it.t; f.pj.value = S.items[it.id]?.pj || ""; f.pj.placeholder = S.pjFolder[it.f] ? "PJ folder: " + S.pjFolder[it.f] : "mis. Waka Kurikulum";
     f.u.value = it.u; f.b.value = (it.b || []).join(", "); f.c.value = it.c;
     $("#dlgHapus").hidden = false;
-    $("#dlgTpl").innerHTML = TPL[it.id] ? `<a class="btn btn-gold btn-sm" href="${TPL[it.id].f}" download>⬇ Unduh templat ${TPL[it.id].t === "xlsx" ? "Excel" : "Word"} berkop</a> <small class="muted">isi, simpan ke Drive, lalu tempel tautannya di bawah</small>` : "";
+    $("#dlgTpl").innerHTML = TPL[it.id] ? `<a class="btn btn-gold btn-sm" href="#buat/${it.id}" data-close>✎ Isi & buat dokumen</a> <a class="btn btn-ghost btn-sm" href="${TPL[it.id].f}" download>⬇ Templat ${TPL[it.id].t === "xlsx" ? "Excel" : "Word"}</a> <small class="muted">lalu simpan ke Drive & tempel tautannya di bawah</small>` : "";
   } else {
     editing = { id: null, f: folderForNew };
     $("#dlgKode").textContent = `${folderForNew} · ${FOLD[folderForNew].nama}`;
@@ -364,6 +610,8 @@ function mergeIn(inc) {
   for (const id in inc.dka || {}) if (newer(S.dka[id], inc.dka[id])) S.dka[id] = inc.dka[id];
   for (const i in inc.tahap || {}) if (newer(S.tahap[i], inc.tahap[i])) S.tahap[i] = inc.tahap[i];
   const ids = new Set(S.custom.map(c => c.id)); (inc.custom || []).forEach(c => { if (c && c.id && !ids.has(c.id)) S.custom.push(c); });
+  for (const id in inc.isian || {}) if (newer(S.isian[id], inc.isian[id])) S.isian[id] = inc.isian[id];
+  for (const id in inc.sim || {}) if (newer(S.sim[id], inc.sim[id])) S.sim[id] = inc.sim[id];
   Object.assign(S.deleted, inc.deleted || {});
   for (const k in inc.pjFolder || {}) if (!S.pjFolder[k]) S.pjFolder[k] = inc.pjFolder[k];
   const gn = new Set(S.guru.map(g => g.n.toLowerCase()));
@@ -382,17 +630,43 @@ function bind(r) {
   if (r === "berkas") {
     $$("[data-folder]").forEach(b => b.onclick = () => { state.folder = b.dataset.folder; history.replaceState(null, "", "#berkas" + (state.folder === "SEMUA" ? "" : "/" + state.folder)); route(); });
     $("#fStatus").onchange = e => { state.status = e.target.value; route(); };
+    $("#fNolink").onchange = e => { state.nolink = e.target.checked; route(); };
     $$("[data-st]").forEach(s => s.onchange = () => { const id = s.dataset.st; S.items[id] = { ...(S.items[id] || {}), s: +s.value, upd: now() }; save(); toast("Status: " + STATUS[s.value]); route(); });
     $("#addItem").onclick = () => openEdit(null, state.folder === "SEMUA" ? "A" : state.folder);
     $("#csv").onclick = () => { const rows = allItems().map(i => [i.f, FOLD[i.f]?.nama, i.n, (i.b || []).map(x => "B" + x).join(" "), STATUS[i.s], i.pj, i.t, i.u, i.c].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); download("ceklis-berkas-akreditasi.csv", "\ufeffFolder;Nama Folder;Berkas;Butir;Status;PJ;Tenggat;Tautan;Catatan\n" + rows.join("\n"), "text/csv"); };
     const pj = $("#pjFolder"); if (pj) pj.onchange = () => { S.pjFolder[state.folder] = pj.value.trim(); save(); toast("PJ folder disimpan"); route(); };
   }
   if (r === "instrumen") {
-    $$("[data-dka]").forEach(t => { t.oninput = () => { const n = t.dataset.dka; S.dka[n] = { v: t.value, upd: now() }; $(`[data-cnt="${n}"]`).textContent = t.value.trim().split(/\s+/).filter(Boolean).length; clearTimeout(t._h); t._h = setTimeout(save, 400); }; });
+    $$("[data-dka]").forEach(t => { t.oninput = () => { const n = t.dataset.dka; S.dka[n] = { v: t.value, upd: now() }; $(`[data-cnt="${n}"]`).textContent = t.value.trim().split(/\s+/).filter(Boolean).length; $(`[data-q="${n}"]`).innerHTML = qcekHTML(t.value); clearTimeout(t._h); t._h = setTimeout(save, 400); }; });
+    $$("[data-susun]").forEach(btn => btn.onclick = () => {
+      const n = btn.dataset.susun, box = $(`[data-bantu="${n}"]`), v = k => $(`[data-bk="${k}"]`, box).value.trim();
+      if (!v("praktik")) return toast("Isi dulu praktik baik yang dilakukan");
+      const kal = [`${S.sekolah.nama} melaksanakan ${v("praktik")}.`, v("pelaku") && `Kegiatan ini dilakukan oleh ${v("pelaku")}${v("frek") ? " secara rutin, " + v("frek") : ""}.`, !v("pelaku") && v("frek") && `Kegiatan ini dilaksanakan ${v("frek")}.`, v("dampak") && `Dampaknya terlihat nyata pada murid: ${v("dampak")}.`, v("refleksi") && `Sekolah melakukan refleksi dan perbaikan berkelanjutan melalui ${v("refleksi")}.`, v("bukti") && `Bukti pendukung dapat dilihat pada dokumen ${v("bukti")}.`].filter(Boolean).join(" ");
+      const t = $(`[data-dka="${n}"]`); t.value = (t.value.trim() ? t.value.trim() + "\n\n" : "") + kal; t.dispatchEvent(new Event("input")); $$("[data-bk]", box).forEach(i => { if (i.dataset.bk !== "bukti") i.value = ""; }); box.open = false; toast("Paragraf ditambahkan ke narasi DKA " + n);
+    });
     $("#dkaTxt").onclick = () => download("DKA-" + S.sekolah.nama.replace(/\W+/g, "-") + ".txt", dkaText(), "text/plain");
     $("#dkaDoc").onclick = () => download("DKA-" + S.sekolah.nama.replace(/\W+/g, "-") + ".doc", dkaDoc(), "application/msword");
     const open = sessionStorage.getItem("openB"); if (open) { const d = $(`details[data-b="${open}"]`); if (d) d.open = true; }
     $$("details.butir").forEach(d => d.ontoggle = () => { if (d.open) sessionStorage.setItem("openB", d.dataset.b); });
+  }
+  $$("[data-gob]").forEach(b => b.onclick = () => { sessionStorage.setItem("openB", b.dataset.gob); location.hash = "#instrumen"; });
+  $$("[data-autot]").forEach(b => b.onclick = autoTenggat);
+  $$("[data-nolink]").forEach(b => b.onclick = () => { state.nolink = true; state.folder = "SEMUA"; state.status = ""; location.hash = "#berkas"; });
+  if (r === "kesiapan") {
+    $$("[data-lv]").forEach(b => b.onclick = () => { isuFilter = b.dataset.lv; isuAll = false; route(); });
+    const ia = $("#isuAll"); if (ia) ia.onclick = () => { isuAll = true; route(); };
+    $("#lapDoc").onclick = () => download(`Laporan-Kesiapan-Akreditasi-${new Date().toISOString().slice(0, 10)}.doc`, laporanDoc(), "application/msword");
+    $("#lapCsv").onclick = () => { const K = kesiapan(); const rows = K.kurang.map(i => [i.f, FOLD[i.f]?.nama, i.n, i.w ? "Wajib" : "", (i.b || []).map(x => "B" + x).join(" "), STATUS[i.s], i.pj, i.t].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); download("daftar-kekurangan-akreditasi.csv", "\ufeffFolder;Nama Folder;Berkas;Wajib;Butir;Status;PJ;Tenggat\n" + rows.join("\n"), "text/csv"); };
+  }
+  if (r === "buat") {
+    const q = $("#buatQ"); q.oninput = () => { buatQ = q.value; const pos = q.selectionStart; route(); const n = $("#buatQ"); n.focus(); n.setSelectionRange(pos, pos); };
+    $("#buatSemua").onchange = e => { buatSemua = e.target.checked; route(); };
+    const it = allItems().find(i => i.id === state.buatId); if (it && TPL[it.id]) { isiFormBuat(it); if (matchMedia("(max-width:860px)").matches) setTimeout(() => $("#buatPanel")?.scrollIntoView({ behavior: "smooth" }), 50); }
+  }
+  if (r === "simulasi") {
+    $$("[data-sim]").forEach(b => b.onclick = () => { S.sim[b.dataset.sim] = { v: +b.dataset.v, upd: now() }; save(); $$(`[data-sim="${b.dataset.sim}"]`).forEach(x => x.className = x === b ? "on v" + b.dataset.v : ""); refreshSide(); });
+    $$("[data-lt]").forEach(b => b.onclick = () => { S.sim[latih[0] + "-" + latih[1]] = { v: +b.dataset.lt, upd: now() }; save(); latih = null; route(); window.scrollTo(0, 0); });
+    const nx = $("#ltNext"); if (nx) nx.onclick = () => { latih = null; route(); };
   }
   if (r === "perangkat") {
     $("#fGuru").onsubmit = e => { e.preventDefault(); const f = e.target; S.guru.push({ n: f.n.value.trim(), m: f.m.value.trim(), p: {}, upd: now() }); save(); route(); };
@@ -433,6 +707,7 @@ function init() {
   $("#cari").oninput = e => { state.q = e.target.value; if (!location.hash.startsWith("#berkas")) { location.hash = "#berkas"; } else route(); setTimeout(() => { const c = $("#cari"); c.focus(); }, 0); };
   $("#dlgForm").addEventListener("submit", e => { if (e.submitter?.value === "simpan") { if (!saveEdit()) e.preventDefault(); } });
   $("#dlgHapus").onclick = () => { if (!editing?.id) return; if (confirm("Hapus berkas \"" + editing.n + "\" dari ceklis?")) { S.deleted[editing.id] = now(); save(); $("#dlg").close(); toast("Berkas dihapus dari ceklis"); route(); } };
+  $("#dlgTpl").addEventListener("click", e => { if (e.target.closest("[data-close]")) $("#dlg").close(); });
   addEventListener("hashchange", route);
   route();
 }

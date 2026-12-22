@@ -59,15 +59,85 @@ function dataUrlKeBytes(url) {
   const b = atob(url.split(",")[1]); const u = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u;
 }
-async function sesuaikan(buf, s) {
+/* ---------- Pengisian isian [dalam kurung] (Pembuat Dokumen) ---------- */
+const RE_NOMOR = /^\[\s*(?:\.\.\.|…)\s*\]$/, RE_KOSONG = /^\[\s*\]$/;
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const unesc = v => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const decNum = x => x.replace(/&#(\d+);/g, (m, n) => +n > 127 ? String.fromCodePoint(+n) : m).replace(/&#x([0-9a-f]+);/gi, (m, n) => parseInt(n, 16) > 127 ? String.fromCodePoint(parseInt(n, 16)) : m);
+function siapkanIsi(isi) {
+  if (!isi) return null;
+  const o = { ...isi, map: isi.map || {}, multi: isi.multi || {}, occ: {} };
+  if (isi.tanggal) { const d = new Date(isi.tanggal + "T00:00:00"); o.dm = d.getDate() + " " + BULAN[d.getMonth()]; o.th = String(d.getFullYear()); o.rom = ROMAWI[d.getMonth()]; }
+  return o;
+}
+/* ganti satu teks (sudah di-escape XML); ctr menghitung urutan "[ … ]" (nomor urut lalu bulan romawi) */
+function isiTeks(t, o, ctr) {
+  return t.replace(/\[[^\[\]<>]+\]/g, m => {
+    const raw = unesc(m);
+    if (raw === "[tanggal bulan]" && o.dm) return xmlEsc(o.dm) + "\u0001";
+    if (RE_NOMOR.test(raw)) { const k = ctr.n++ % 2; if (k === 0 && o.nomor) return xmlEsc(o.nomor); if (k === 1 && o.rom && o.nomor) return o.rom + "\u0002"; return m; }
+    let v = o.map[raw];
+    if (v != null && o.multi[raw]) { const k = o.occ[raw] = (o.occ[raw] || 0) + 1; const lines = String(v).split("\n").map(x => x.trim()); v = lines.length > 1 ? (lines[k - 1] || "") : v; }
+    if (v != null && String(v).trim() !== "") return xmlEsc(String(v).trim());
+    if (o.bersih && RE_KOSONG.test(raw)) return "";
+    return m;
+  });
+}
+function isiXml(xml, o) {
+  const ctr = { n: 0 };
+  if (/<w:document|<w:hdr|<w:ftr/.test(xml)) {
+    xml = xml.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g, run => {
+      if (run.indexOf("[") < 0) return run;
+      let changed = false;
+      let r2 = run.replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, (all, t) => {
+        const n = isiTeks(t, o, ctr); if (n === t) return all; changed = true;
+        return '<w:t xml:space="preserve">' + n.split("\n").join('</w:t><w:br/><w:t xml:space="preserve">') + "</w:t>";
+      });
+      if (changed && !/<w:t[^>]*>[^<]*\[/.test(r2)) r2 = r2.replace(/<w:highlight[^>]*\/>/g, "");
+      return r2;
+    });
+    if (o.th) {
+      xml = xml.replace(/\u0001(<\/w:t><\/w:r><w:r(?:\s[^>]*)?>(?:<w:rPr>[\s\S]*?<\/w:rPr>)?<w:t[^>]*>)\s*\d{4}/g, (m, mid) => "\u0001" + mid + " " + o.th);
+      xml = xml.replace(/\u0002(<\/w:t><\/w:r><w:r(?:\s[^>]*)?>(?:<w:rPr>[\s\S]*?<\/w:rPr>)?<w:t[^>]*>[^<]*?\/)\d{4}/g, (m, mid) => "\u0002" + mid + o.th);
+    }
+  } else {
+    xml = xml.replace(/<t(\s[^>]*)?>([^<]*)<\/t>/g, (all, at, t) => { const n = isiTeks(t, o, ctr); return n === t ? all : `<t xml:space="preserve">${n}</t>`; });
+  }
+  return xml.replace(/[\u0001\u0002]/g, "");
+}
+/* daftar isian [ ] di templat (urutan muncul) */
+async function pindaiIsian(url) {
+  const JSZip = await loadJSZip();
+  const r = await fetch(url); if (!r.ok) throw new Error("Templat tidak ditemukan");
+  const z = await JSZip.loadAsync(await r.arrayBuffer());
+  const out = new Map(); let nomor = 0, kosong = 0, tanggal = false;
+  const names = Object.keys(z.files).filter(n => /(document|header\d*|footer\d*|sheet\d+|sharedStrings)\.xml$/.test(n)).sort();
+  for (const n of names) {
+    const x = decNum(await z.files[n].async("string"));
+    const re = /<(?:w:)?t(?:\s[^>]*)?>([^<]*)<\/(?:w:)?t>/g; let m;
+    while ((m = re.exec(x))) for (const ph of unesc(m[1]).match(/\[[^\[\]]+\]/g) || []) {
+      if (ph === "[tanggal bulan]") { tanggal = true; continue; }
+      if (RE_NOMOR.test(ph)) { nomor++; continue; }
+      if (RE_KOSONG.test(ph)) { kosong++; continue; }
+      out.set(ph, (out.get(ph) || 0) + 1);
+    }
+  }
+  return { isian: [...out].map(([k, n]) => ({ k, n })), nomor: nomor > 0, kosong, tanggal };
+}
+
+async function sesuaikan(buf, s, isi) {
   const JSZip = await loadJSZip();
   const z = await JSZip.loadAsync(buf);
   const P = pasangan(s);
+  const o = siapkanIsi(isi);
   const logo = s.logo ? dataUrlKeBytes(s.logo) : null;
   for (const name of Object.keys(z.files)) {
     const f = z.files[name]; if (f.dir) continue;
-    if (/\.xml$/i.test(name) && !/^\[Content_Types\]/.test(name) && P.length) {
-      const t = await f.async("string"); const n = gantiTeks(t, P); if (n !== t) z.file(name, n);
+    if (/\.xml$/i.test(name) && !/^\[Content_Types\]/.test(name) && (P.length || o)) {
+      const t = await f.async("string"); let n = gantiTeks(t, P);
+      if (o && /(document|header\d*|footer\d*|sheet\d+|sharedStrings)\.xml$/.test(name)) n = isiXml(decNum(n), o);
+      if (n !== t) z.file(name, n);
     } else if (logo && /\/media\/[^/]+\.png$/i.test(name)) {
       z.file(name, logo);
     }
@@ -79,9 +149,9 @@ function simpanBlob(blob, nama) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 const MIME = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
-async function satuFile(url, s) {
+async function satuFile(url, s, isi) {
   const r = await fetch(url); if (!r.ok) throw new Error("Templat tidak ditemukan");
-  const z = await sesuaikan(await r.arrayBuffer(), s);
+  const z = await sesuaikan(await r.arrayBuffer(), s, isi);
   const ext = url.split(".").pop();
   return z.generateAsync({ type: "uint8array", compression: "DEFLATE", mimeType: MIME[ext] });
 }
@@ -111,7 +181,7 @@ async function unduhZip(folder) {
   simpanBlob(blob, folder ? `templat-${folder}-${slugNama}.zip` : `semua-templat-akreditasi-${slugNama}.zip`);
   toast(`${ids.length} templat diunduh`);
 }
-const sekCopy = () => JSON.parse(JSON.stringify(sek()));
+const sekCopy = () => JSON.parse(JSON.stringify({ ...(typeof SEKOLAH_DEFAULT === "object" ? SEKOLAH_DEFAULT : {}), ...sek() }));
 
 /* Ubah gambar apa pun jadi PNG persegi 400×400 (agar tidak gepeng di kop) */
 function logoDariFile(file) {
@@ -140,5 +210,13 @@ document.addEventListener("click", e => {
   job.catch(err => { toast("Gagal: " + err.message + " — mengunduh versi bawaan"); location.href = href; }).finally(() => { a.style.pointerEvents = ""; });
 }, true);
 
-window.Personal = { pasangan, berubah, logoDariFile, unduhSatu, unduhZip, sesuaikan };
+/* Buat dokumen jadi dari isian formulir lalu unduh */
+async function buatDokumen(url, isi, namaFile) {
+  toast("Menyusun dokumen…");
+  const bytes = await satuFile(url, sekCopy(), isi);
+  const ext = url.split(".").pop();
+  simpanBlob(new Blob([bytes], { type: MIME[ext] }), namaFile || decodeURIComponent(url.split("/").pop()));
+  toast("Dokumen jadi diunduh");
+}
+window.Personal = { pasangan, berubah, logoDariFile, unduhSatu, unduhZip, sesuaikan, pindaiIsian, buatDokumen, loadJSZip };
 })();
