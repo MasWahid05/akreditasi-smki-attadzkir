@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administrasi Akreditasi — SMKI At-Tadzkir Nur Ghazali</title>
+<meta name="description" content="Aplikasi tim akreditasi SMKI At-Tadzkir Nur Ghazali: ceklis berkas folder A–M, pemetaan 14 butir instrumen akreditasi, DKA, perangkat ajar guru, dan mode asesor.">
+<meta property="og:title" content="Administrasi Akreditasi 2027 — SMKI At-Tadzkir Nur Ghazali">
+<meta property="og:description" content="Ceklis berkas, butir instrumen, DKA, dan persiapan visitasi dalam satu tempat.">
+<meta name="theme-color" content="#14254a">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314254a'/%3E%3Cpath d='M18 33l9 9 19-20' stroke='%23d8b45a' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Lewati ke isi</a>
+<div class="shell">
+  <aside class="side" id="side" aria-label="Menu utama">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <div><b id="brandNama">SMKI At-Tadzkir</b><small id="brandSub">Administrasi Akreditasi</small></div>
+    </div>
+    <nav class="menu" id="menu">
+      <a href="#dasbor" data-r="dasbor"><i>◧</i>Dasbor</a>
+      <a href="#berkas" data-r="berkas"><i>▤</i>Berkas A–M</a>
+      <a href="#instrumen" data-r="instrumen"><i>◎</i>Instrumen & DKA</a>
+      <a href="#perangkat" data-r="perangkat"><i>▦</i>Perangkat Ajar Guru</a>
+      <a href="#tahapan" data-r="tahapan"><i>➝</i>Tahapan & Jadwal</a>
+      <a href="#asesor" data-r="asesor"><i>★</i>Mode Asesor</a>
+      <a href="#referensi" data-r="referensi"><i>✦</i>Referensi</a>
+      <a href="#pengaturan" data-r="pengaturan"><i>⚙</i>Pengaturan & Data</a>
+    </nav>
+    <div class="side-foot">
+      <div class="count" id="sideCount"></div>
+      <small>Data tersimpan di perangkat ini. Bagikan ke tim lewat <a href="#pengaturan">Ekspor / Impor</a>.</small>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="top">
+      <button class="iconbtn only-m" id="menuBtn" aria-label="Buka menu" aria-expanded="false">☰</button>
+      <div class="top-title"><span id="pageTitle">Dasbor</span><small id="pageSub"></small></div>
+      <div class="top-act">
+        <input type="search" id="cari" placeholder="Cari berkas…" aria-label="Cari berkas">
+        <button class="iconbtn" id="themeBtn" aria-label="Ganti mode gelap/terang">◐</button>
+        <button class="btn btn-ghost hide-s" onclick="window.print()">Cetak</button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+
+<!-- Panel edit berkas -->
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm">
+    <div class="dlg-head"><div><small id="dlgKode"></small><h3 id="dlgTitle">Berkas</h3></div><button class="iconbtn" value="batal" formnovalidate aria-label="Tutup">✕</button></div>
+    <label>Nama berkas<input name="n" required class="in"></label>
+    <div class="row2">
+      <label>Status
+        <select name="s" class="in">
+          <option value="0">Belum ada</option><option value="1">Sedang disiapkan</option>
+          <option value="2">Ada / lengkap</option><option value="3">Terverifikasi tim</option>
+        </select></label>
+      <label>Tenggat<input type="date" name="t" class="in"></label>
+    </div>
+    <label>Penanggung jawab<input name="pj" class="in" placeholder="mis. Waka Kurikulum" list="pjList"></label>
+    <label>Tautan Google Drive <small class="muted">(atur akses: siapa saja yang memiliki link)</small><input name="u" type="url" class="in" placeholder="https://drive.google.com/…"></label>
+    <label>Butir instrumen terkait <small class="muted">(nomor, pisah koma)</small><input name="b" class="in" placeholder="mis. 3, 9"></label>
+    <label>Catatan<textarea name="c" class="in" rows="3" placeholder="Kekurangan, revisi, siapa yang dihubungi…"></textarea></label>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-danger" id="dlgHapus">Hapus</button>
+      <span class="sp"></span>
+      <button class="btn btn-ghost" value="batal" formnovalidate>Batal</button>
+      <button class="btn btn-primary" value="simpan" id="dlgSimpan">Simpan</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="pjList"></datalist>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
