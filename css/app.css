@@ -214,3 +214,22 @@ dialog form{padding:22px}
   .hero p,.asesor-head p{color:#333}
   details{display:block}details>*{display:block}
 }
+
+/* Pengaturan & kop */
+.mark img{width:36px;height:36px;object-fit:contain;border-radius:50%}
+.mark{background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.grid2 .full{grid-column:1/-1}
+.logo-row{display:flex;gap:16px;align-items:center;margin-bottom:14px}
+.logo-row img{width:84px;height:84px;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:#fff;padding:6px}
+.sticky-col{position:sticky;top:84px}
+.kop-prev{background:#fff;color:#111;border-radius:10px;padding:14px;border:1px solid var(--line)}
+.kp{display:flex;gap:12px;align-items:center;border-bottom:3px double #14254a;padding-bottom:10px}
+.kp img{width:64px;height:64px;object-fit:contain;flex:none}
+.kp div{flex:1;text-align:center;line-height:1.25}
+.kp small{display:block;font-size:.7rem}
+.kp b{display:block;color:#14254a;font-size:1.05rem;margin:2px 0}
+.ttd-prev{display:flex;justify-content:flex-end;margin-top:10px;background:#fff;color:#111;border-radius:10px;padding:12px 18px;border:1px solid var(--line)}
+.ttd-prev div{text-align:center;font-size:.85rem}
+.ttd-prev span{display:block}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}.sticky-col{position:static}}

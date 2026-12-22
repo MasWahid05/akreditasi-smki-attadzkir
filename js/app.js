@@ -20,6 +20,7 @@ function blank() {
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
   const b = blank(); for (const k in b) if (S[k] == null) S[k] = b[k];
+  S.sekolah = { ...SEKOLAH_DEFAULT, ...S.sekolah };
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Gagal menyimpan: memori browser penuh"); } }
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2400); }
@@ -77,6 +78,7 @@ function refreshSide() {
   const st = stats(allItems());
   $("#sideCount").innerHTML = `${st.pct}%<small>berkas lengkap · ${st.c[2] + st.c[3]} dari ${st.n}</small>`;
   $("#brandNama").textContent = S.sekolah.nama;
+  $("#brandLogo").src = S.sekolah.logo || "assets/logo.png";
   $("#pjList").innerHTML = [...new Set(allItems().map(i => i.pj).filter(Boolean))].map(p => `<option value="${esc(p)}">`).join("");
 }
 
@@ -259,27 +261,66 @@ function pReferensi() {
 /* ---------- Halaman: Pengaturan ---------- */
 function pPengaturan() {
   const s = S.sekolah;
-  return `<div class="grid g2" style="align-items:start">
-  <form class="card" id="fSek"><h2 style="font-size:1.3rem">Identitas sekolah</h2>
-    <label>Nama sekolah<input class="in" name="nama" value="${esc(s.nama)}" required></label>
-    <label>Kompetensi keahlian<input class="in" name="jurusan" value="${esc(s.jurusan)}"></label>
-    <label>Judul periode<input class="in" name="tahun" value="${esc(s.tahun)}"></label>
-    <label>Tanggal visitasi<input class="in" type="date" name="visitasi" value="${esc(s.visitasi)}"></label>
-    <label>Visi<textarea class="in" name="visi" rows="3">${esc(s.visi)}</textarea></label>
-    <button class="btn btn-primary">Simpan identitas</button>
-  </form>
+  const fld = (name, label, opt = {}) => `<label${opt.full ? ' class="full"' : ""}>${label}${opt.area ? `<textarea class="in" name="${name}" rows="${opt.rows || 2}" placeholder="${esc(opt.ph || "")}">${esc(s[name] || "")}</textarea>` : `<input class="in" name="${name}" type="${opt.type || "text"}" value="${esc(s[name] || "")}" placeholder="${esc(opt.ph || "")}"${opt.req ? " required" : ""}>`}</label>`;
+  return `<form id="fSek">
+  <div class="note" style="margin-bottom:16px">Semua isian di halaman ini <b>otomatis dipakai di setiap templat Word & Excel</b> saat diunduh: kop (logo, yayasan, nama sekolah, NPSN, alamat, kontak), nama sekolah di isi dokumen, kode nomor surat, kota & pejabat penanda tangan. Simpan dulu, lalu unduh templat dari menu Berkas.</div>
+  <div class="grid g2" style="align-items:start">
   <div>
-    <div class="card"><h2 style="font-size:1.3rem">Penanggung jawab folder</h2>
+    <div class="card"><h2 style="font-size:1.3rem">Logo & kop dokumen</h2>
+      <div class="logo-row"><img id="logoPrev" src="${s.logo || "assets/logo.png"}" alt="Logo sekolah" width="84" height="84">
+        <div><label class="btn btn-ghost" style="font-weight:600">Ganti logo…<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>
+        ${s.logo ? '<button type="button" class="btn btn-danger btn-sm" id="logoReset" style="margin-left:6px">Pakai logo bawaan</button>' : ""}
+        <div class="muted" style="font-size:.82rem;margin-top:6px">PNG/JPG; otomatis dibuat persegi. Disarankan latar transparan.</div></div></div>
+      <div class="grid2">
+      ${fld("yayasan", "Nama yayasan", { full: 1, ph: "Yayasan …" })}
+      ${fld("namaResmi", "Nama resmi sekolah (kop)", { full: 1, req: 1 })}
+      ${fld("nama", "Nama singkat (di isi dokumen & web)", { full: 1, req: 1 })}
+      ${fld("npsn", "NPSN")}${fld("kodeSurat", "Kode nomor surat", { ph: "SMKI-ANG" })}
+      ${fld("bidang", "Bidang keahlian")}${fld("konsentrasi", "Konsentrasi keahlian")}
+      ${fld("alamat", "Alamat lengkap", { full: 1, area: 1 })}
+      ${fld("telp", "Telepon")}${fld("email", "Email", { type: "email" })}
+      </div>
+    </div>
+    <div class="card sec"><h2 style="font-size:1.3rem">Pejabat penanda tangan</h2>
+      <div class="grid2">
+      ${fld("kepsek", "Nama kepala sekolah (+ gelar)", { full: 1 })}${fld("niyKs", "NIY / NIP kepala sekolah", { ph: "kosongkan bila belum ada" })}
+      ${fld("kota", "Kota/tempat tanda tangan", { ph: "Sepatan" })}${fld("ketuaYayasan", "Nama ketua yayasan", { full: 1, ph: "dipakai di SK yang ditetapkan yayasan" })}
+      </div>
+    </div>
+    <div class="card sec"><h2 style="font-size:1.3rem">Periode & aplikasi</h2>
+      <div class="grid2">
+      ${fld("tp", "Tahun pelajaran", { ph: "2026/2027" })}${fld("tahun", "Judul periode", { ph: "Akreditasi 2027" })}
+      ${fld("jurusan", "Kompetensi keahlian (tampilan web)")}${fld("visitasi", "Tanggal visitasi", { type: "date" })}
+      ${fld("visi", "Visi sekolah", { full: 1, area: 1, rows: 3 })}
+      </div>
+    </div>
+    <div class="toolbar sec"><button class="btn btn-primary">Simpan pengaturan</button><button type="button" class="btn btn-ghost" id="sekDefault">Kembalikan isian bawaan</button></div>
+  </div>
+  <div class="sticky-col">
+    <div class="card"><div class="sec-h"><h2 style="font-size:1.3rem">Pratinjau kop</h2><span class="muted" style="font-size:.8rem">berubah saat Anda mengetik</span></div>
+      <div class="kop-prev" id="kopPrev"></div>
+      <div class="ttd-prev" id="ttdPrev"></div>
+      <p class="muted" style="font-size:.82rem;margin:10px 0 0">Bagian berwarna kuning di dokumen tetap perlu diisi manual (nomor surat, tanggal, isi kegiatan).</p>
+    </div>
+    <div class="card sec"><h2 style="font-size:1.3rem">Penanggung jawab folder</h2>
       ${FOLDER.map(f => `<label style="display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:center"><span class="fcode">${f.f}</span><input class="in" data-pjf="${f.f}" value="${esc(S.pjFolder[f.f] || "")}" placeholder="${esc(f.nama)}" list="pjList" style="margin:4px 0"></label>`).join("")}
     </div>
     <div class="card sec"><h2 style="font-size:1.3rem">Berbagi data dengan tim</h2>
-      <p class="muted" style="font-size:.9rem">Data ada di browser perangkat ini. Agar tim bekerja bersama: setiap anggota <b>Ekspor</b> → kirim filenya ke koordinator → koordinator <b>Impor (gabung)</b>. Isian terbaru yang dipakai. Lalu koordinator mengekspor lagi untuk semua.</p>
-      <div class="toolbar"><button class="btn btn-primary" id="exp">Ekspor data (.json)</button>
+      <p class="muted" style="font-size:.9rem">Data ada di browser perangkat ini. Agar tim bekerja bersama: setiap anggota <b>Ekspor</b> → kirim filenya ke koordinator → koordinator <b>Impor (gabung)</b>. Isian terbaru yang dipakai (termasuk pengaturan & logo).</p>
+      <div class="toolbar"><button type="button" class="btn btn-primary" id="exp">Ekspor data (.json)</button>
       <label class="btn btn-ghost" style="font-weight:600">Impor & gabung<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-      <button class="btn btn-danger" id="reset">Kosongkan semua isian</button>
+      <button type="button" class="btn btn-danger" id="reset">Kosongkan semua isian</button>
     </div>
-  </div></div>`;
+  </div></div></form>`;
+}
+function kopHTML(s) {
+  return `<div class="kp"><img src="${s.logo || "assets/logo.png"}" alt=""><div><small>${esc((s.yayasan || "").toUpperCase())}</small><b>${esc((s.namaResmi || "").toUpperCase())}</b>
+  <small>Bidang Keahlian: ${esc(s.bidang)} • Konsentrasi Keahlian: ${esc(s.konsentrasi)}</small><small><b style="font-size:.95em">NPSN ${esc(s.npsn)}</b></small>
+  <small>${esc(s.alamat)}</small><small>Telp. ${esc(s.telp)} • Email: ${esc(s.email)}</small></div></div>`;
+}
+function ttdHTML(s) {
+  return `<div><span>${esc(s.kota)}, … 2026</span><span>Kepala Sekolah,</span><br><br><b>( ${esc(s.kepsek || "…………")} )</b><span>NIY. ${esc(s.niyKs || "……………")}</span></div>`;
 }
 
 /* ---------- Dialog edit berkas ---------- */
@@ -364,7 +405,14 @@ function bind(r) {
     $$("[data-td]").forEach(d => d.onchange = () => { const i = d.dataset.td; S.tahap[i] = { ...(S.tahap[i] || {}), d: d.value, upd: now() }; save(); toast("Tanggal disimpan"); });
   }
   if (r === "pengaturan") {
-    $("#fSek").onsubmit = e => { e.preventDefault(); const f = e.target; S.sekolah = { nama: f.nama.value.trim(), jurusan: f.jurusan.value.trim(), tahun: f.tahun.value.trim(), visitasi: f.visitasi.value, visi: f.visi.value.trim(), upd: now() }; save(); toast("Identitas disimpan"); route(); };
+    const form = $("#fSek");
+    const readForm = () => { const o = { ...S.sekolah }; $$("input[name],textarea[name]", form).forEach(el => o[el.name] = el.value.trim()); return o; };
+    const prev = () => { const o = readForm(); $("#kopPrev").innerHTML = kopHTML(o); $("#ttdPrev").innerHTML = ttdHTML(o); };
+    form.addEventListener("input", prev); prev();
+    form.onsubmit = e => { e.preventDefault(); S.sekolah = { ...readForm(), upd: now() }; save(); toast("Pengaturan disimpan — templat akan mengikuti"); route(); };
+    $("#sekDefault").onclick = () => { if (confirm("Kembalikan semua isian identitas, kop & pejabat ke bawaan? Logo juga kembali ke bawaan.")) { S.sekolah = { ...SEKOLAH_DEFAULT, visitasi: S.sekolah.visitasi, upd: now() }; save(); toast("Isian bawaan dipulihkan"); route(); } };
+    $("#logoFile").onchange = e => { const file = e.target.files[0]; if (!file) return; Personal.logoDariFile(file).then(url => { S.sekolah = { ...readForm(), logo: url, upd: now() }; save(); toast("Logo diganti"); route(); }).catch(() => toast("Gambar tidak bisa dibaca")); };
+    const lr = $("#logoReset"); if (lr) lr.onclick = () => { S.sekolah = { ...readForm(), logo: "", upd: now() }; save(); toast("Logo bawaan dipakai"); route(); };
     $$("[data-pjf]").forEach(i => i.onchange = () => { S.pjFolder[i.dataset.pjf] = i.value.trim(); save(); toast("PJ folder " + i.dataset.pjf + " disimpan"); refreshSide(); });
     $("#exp").onclick = () => download(`akreditasi-data-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S, null, 1), "application/json");
     $("#imp").onchange = e => { const file = e.target.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => { try { mergeIn(JSON.parse(rd.result)); save(); toast("Data tim berhasil digabung"); route(); } catch (err) { toast("Gagal impor: " + err.message); } }; rd.readAsText(file); };
@@ -377,6 +425,7 @@ function side(open) { $("#side").classList.toggle("open", open); $("#menuBtn").s
 function applyTheme() { const t = S.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.dataset.theme = t; }
 function init() {
   load(); applyTheme();
+  window.__akrSekolah = () => S.sekolah;
   $("#menuBtn").onclick = e => { e.stopPropagation(); side(!$("#side").classList.contains("open")); };
   document.addEventListener("click", e => { if ($("#side").classList.contains("open") && !e.target.closest("#side")) side(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") side(false); });

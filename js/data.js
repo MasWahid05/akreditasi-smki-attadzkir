@@ -12,7 +12,23 @@ window.SEKOLAH_DEFAULT = {
   jurusan: "Desain Komunikasi Visual (DKV)",
   tahun: "Akreditasi 2027",
   visi: "Terwujudnya lulusan yang beriman, berilmu, berkarakter, mandiri, kompeten, kreatif, serta berdaya saing global dalam bidang Desain Komunikasi Visual.",
-  visitasi: "" // GANTI: tanggal visitasi (YYYY-MM-DD) di menu Pengaturan
+  visitasi: "", // GANTI: tanggal visitasi (YYYY-MM-DD) di menu Pengaturan
+  /* --- identitas kop & pejabat (dipakai saat mengunduh templat Word/Excel) --- */
+  namaResmi: "SMK Islam At-Tadzkir Nur Ghazali",
+  yayasan: "Yayasan Pendidikan Islam At-Tadzkir Nur Ghazali",
+  npsn: "70063245",
+  bidang: "Seni dan Ekonomi Kreatif",
+  konsentrasi: "Desain Komunikasi Visual",
+  alamat: "Jl. H.A. Juminta No. 55–60, Kel. Karet, Kec. Sepatan, Kab. Tangerang, Banten 15821",
+  telp: "0851-0001-8879",
+  email: "smkiattadzkirnughazali@gmail.com",
+  kota: "Sepatan",
+  kodeSurat: "SMKI-ANG",
+  tp: "2026/2027",
+  kepsek: "Siti Hadijah, S.Pd.",
+  niyKs: "",
+  ketuaYayasan: "",
+  logo: "" // data URL PNG; kosong = logo bawaan assets/logo.png
 };
 
 /* ---------- Instrumen Akreditasi (IA 2024 revisi 2025) ----------
