@@ -121,6 +121,8 @@ label{font-weight:600;font-size:.9rem}
 .tbl tr.it:hover td{background:var(--surface-2)}
 .tbl .nm{font-weight:600}
 .tbl .sub{font-size:.8rem;color:var(--muted)}
+.tbl a.tpl{font-weight:700;color:#7a5a12;text-decoration:none;white-space:nowrap;background:var(--gold-soft);padding:4px 9px;border-radius:7px;font-size:.82rem}
+[data-theme=dark] .tbl a.tpl{color:var(--gold)}
 .tbl a.drive{font-weight:700;color:var(--ver);text-decoration:none;white-space:nowrap}
 .tbl-wrap{overflow-x:auto;padding:0}
 .sel-s{min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:600 .82rem var(--font);padding:0 6px}

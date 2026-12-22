@@ -42,6 +42,8 @@ function bar(st) {
   const n = st.n || 1;
   return `<div class="bar" role="img" aria-label="${st.pct}% lengkap"><i class="b3" style="width:${st.c[3] / n * 100}%"></i><i class="b2" style="width:${st.c[2] / n * 100}%"></i><i class="b1" style="width:${st.c[1] / n * 100}%"></i></div>`;
 }
+const TPL = window.TEMPLAT || {}, TPLZ = window.TEMPLAT_ZIP || {};
+const tplLink = (id, cls = "tpl") => TPL[id] ? `<a class="${cls}" href="${TPL[id].f}" download title="Unduh templat ${TPL[id].t === "xlsx" ? "Excel" : "Word"}">${TPL[id].t === "xlsx" ? "⬇ Excel" : "⬇ Word"}</a>` : "";
 const tag = s => `<span class="tag s${s}">${STATUS[s]}</span>`;
 const chips = b => (b || []).map(x => `<span class="chip">B${x}</span>`).join("");
 function daysTo(d) { if (!d) return null; const t = new Date(d + "T00:00:00"); return Math.ceil((t - new Date(new Date().toDateString())) / 864e5); }
@@ -91,7 +93,7 @@ function pDasbor() {
     <div style="position:relative;z-index:1">
       <span class="eyebrow">${esc(S.sekolah.tahun)} · ${esc(S.sekolah.jurusan)}</span>
       <h1>${esc(S.sekolah.nama)}</h1>
-      <p>${st.c[0]} berkas belum ada, ${st.c[1]} sedang disiapkan. Prioritaskan dokumen wajib Sispena dan narasi DKA per butir.</p>
+      <p>${st.c[0]} berkas belum ada, ${st.c[1]} sedang disiapkan. Prioritaskan dokumen wajib Sispena dan narasi DKA per butir. Tersedia <b>${Object.keys(TPL).length} templat Word/Excel berkop</b> siap unduh di menu Berkas.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
         <a class="btn btn-gold" href="#berkas">Lengkapi berkas</a>
         <a class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" href="#instrumen">Tulis DKA</a>
@@ -154,14 +156,16 @@ function pBerkas() {
   <div class="toolbar">
     <select class="in" id="fStatus" aria-label="Saring status"><option value="">Semua status</option>${STATUS.map((s, i) => `<option value="${i}" ${state.status === String(i) ? "selected" : ""}>${s}</option>`).join("")}</select>
     <span class="sp"></span>
+    <a class="btn btn-ghost" href="${f ? (TPLZ[f.f] || TPLZ.semua) : TPLZ.semua}" download>⬇ Templat ${f ? "folder " + f.f : "semua"} (zip)</a>
     <button class="btn btn-ghost" id="csv">Unduh Excel (CSV)</button>
     <button class="btn btn-primary" id="addItem">+ Tambah berkas</button>
   </div>
   <div class="card tbl-wrap">
-  ${list.length ? `<table class="tbl"><thead><tr><th>Berkas</th><th class="hm">Butir</th><th class="hm">PJ</th><th>Status</th><th>Tautan</th></tr></thead><tbody>
+  ${list.length ? `<table class="tbl"><thead><tr><th>Berkas</th><th class="hm">Butir</th><th class="hm">PJ</th><th>Status</th><th>Templat</th><th>Tautan</th></tr></thead><tbody>
   ${list.map(i => `<tr class="it" data-edit="${i.id}"><td><div class="nm">${esc(i.n)} ${i.w ? '<span class="chip w">Wajib Sispena</span>' : ""}</div><div class="sub">${i.f} · ${esc(FOLD[i.f]?.nama || "")}${i.t ? " · tenggat " + fmtDate(i.t) : ""}${i.c ? " · " + esc(i.c.slice(0, 70)) : ""}</div></td>
   <td class="hm">${chips(i.b) || '<span class="sub">—</span>'}</td><td class="hm sub">${esc(i.pj || "—")}</td>
   <td><select class="sel-s" data-st="${i.id}" aria-label="Status ${esc(i.n)}">${STATUS.map((s, k) => `<option value="${k}" ${i.s === k ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+  <td>${tplLink(i.id) || '<span class="sub">—</span>'}</td>
   <td>${safeUrl(i.u) ? `<a class="drive" href="${esc(i.u)}" target="_blank" rel="noopener">Buka ↗</a>` : '<span class="sub">—</span>'}</td></tr>`).join("")}
   </tbody></table>` : `<div class="empty">Tidak ada berkas yang cocok.</div>`}
   </div>
@@ -183,7 +187,7 @@ function pInstrumen() {
           <b>Yang dilihat asesor</b><ul>${b.ind.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
           <b>Contoh bukti</b><div style="margin:.4em 0 1em">${b.bukti.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div>
           <b>Latihan pertanyaan wawancara</b><ul>${b.tanya.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-          <b>Berkas terkait (${ev.length})</b><ul class="mini-list">${ev.map(i => `<li><a href="#" data-edit="${i.id}" style="text-decoration:none">${i.f} · ${esc(i.n)}</a>${tag(i.s)}</li>`).join("")}</ul>
+          <b>Berkas terkait (${ev.length})</b><ul class="mini-list">${ev.map(i => `<li><a href="#" data-edit="${i.id}" style="text-decoration:none">${i.f} · ${esc(i.n)}</a><span>${i.s < 2 ? tplLink(i.id, "tpl chip w") + " " : ""}${tag(i.s)}</span></li>`).join("")}</ul>
         </div>
         <div>
           <label for="dka${b.no}">Narasi DKA — Butir ${b.no}</label>
@@ -290,11 +294,12 @@ function openEdit(id, folderForNew) {
     f.n.value = it.n; f.s.value = it.s; f.t.value = it.t; f.pj.value = S.items[it.id]?.pj || ""; f.pj.placeholder = S.pjFolder[it.f] ? "PJ folder: " + S.pjFolder[it.f] : "mis. Waka Kurikulum";
     f.u.value = it.u; f.b.value = (it.b || []).join(", "); f.c.value = it.c;
     $("#dlgHapus").hidden = false;
+    $("#dlgTpl").innerHTML = TPL[it.id] ? `<a class="btn btn-gold btn-sm" href="${TPL[it.id].f}" download>⬇ Unduh templat ${TPL[it.id].t === "xlsx" ? "Excel" : "Word"} berkop</a> <small class="muted">isi, simpan ke Drive, lalu tempel tautannya di bawah</small>` : "";
   } else {
     editing = { id: null, f: folderForNew };
     $("#dlgKode").textContent = `${folderForNew} · ${FOLD[folderForNew].nama}`;
     $("#dlgTitle").textContent = "Tambah berkas";
-    f.reset(); f.s.value = 0; $("#dlgHapus").hidden = true;
+    f.reset(); f.s.value = 0; $("#dlgHapus").hidden = true; $("#dlgTpl").innerHTML = "";
   }
   d.showModal();
 }
@@ -332,7 +337,7 @@ function dkaDoc() {
 
 /* ---------- Pengikatan event per halaman ---------- */
 function bind(r) {
-  $$("[data-edit]").forEach(el => el.addEventListener("click", e => { if (e.target.closest("select,a.drive")) return; e.preventDefault(); openEdit(el.dataset.edit); }));
+  $$("[data-edit]").forEach(el => el.addEventListener("click", e => { if (e.target.closest("select,a.drive,a.tpl")) return; e.preventDefault(); openEdit(el.dataset.edit); }));
   if (r === "berkas") {
     $$("[data-folder]").forEach(b => b.onclick = () => { state.folder = b.dataset.folder; history.replaceState(null, "", "#berkas" + (state.folder === "SEMUA" ? "" : "/" + state.folder)); route(); });
     $("#fStatus").onchange = e => { state.status = e.target.value; route(); };
