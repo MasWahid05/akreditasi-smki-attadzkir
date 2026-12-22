@@ -61,6 +61,7 @@ const PAGES = {
   perangkat: ["Perangkat Ajar Guru", "Kelengkapan perangkat setiap guru", pPerangkat],
   tahapan: ["Tahapan & Jadwal", "Langkah menuju visitasi", pTahapan],
   asesor: ["Mode Asesor", "Tampilan rapi untuk ditunjukkan saat visitasi", pAsesor],
+  panduan: ["Cara Menggunakan", "Panduan langkah demi langkah untuk koordinator, PJ, dan guru", pPanduan],
   referensi: ["Referensi", "Sumber resmi & bacaan akreditasi", pReferensi],
   pengaturan: ["Pengaturan & Data", "Identitas sekolah, tim, ekspor/impor", pPengaturan]
 };
@@ -103,6 +104,7 @@ function pDasbor() {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
         <a class="btn btn-gold" href="#berkas">Lengkapi berkas</a>
         <a class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" href="#instrumen">Tulis DKA</a>
+        <a class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" href="#panduan">? Cara menggunakan</a>
       </div>
     </div>
     <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center">
@@ -257,6 +259,33 @@ function pAsesor() {
     <div class="card" style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center"><span class="bno" style="--c:${k.warna}">${b.no}</span><h3 style="margin:0;font-size:1.08rem">${esc(b.judul)}</h3></div>
     ${d ? `<div class="dka-view" style="margin-top:14px">${esc(d)}</div>` : ""}
     <div class="ev">${ev.length ? ev.map(i => safeUrl(i.u) ? `<a href="${esc(i.u)}" target="_blank" rel="noopener">📄 ${esc(i.n)} ↗</a>` : `<span title="Tautan belum diisi">📄 ${esc(i.n)}</span>`).join("") : `<span>Belum ada bukti lengkap</span>`}</div></div>`; }).join("")}</section>`).join("")}`;
+}
+
+/* ---------- Halaman: Panduan ---------- */
+function pPanduan() {
+  const P = window.PANDUAN; let no = 0;
+  const blok = ([t, sub, steps, href, tip]) => { no++; return `<section class="card pd sec"><div class="pd-h"><span class="pd-no">${no}</span><div><h2>${t}</h2><small class="muted">${sub}</small></div>${href ? `<a class="btn btn-sm btn-ghost no-print" href="${href}">Buka menu →</a>` : ""}</div>
+    <ol class="pd-steps">${steps.map(x => `<li>${x}</li>`).join("")}</ol>${tip ? `<div class="note" style="font-size:.86rem"><b>Tips:</b> ${tip}</div>` : ""}</section>`; };
+  return `<section class="hero"><div style="position:relative;z-index:1"><span class="eyebrow">Panduan pengguna</span><h1>Cara menggunakan aplikasi akreditasi</h1>
+    <p>Alur singkat: <b>atur identitas</b> → <b>lihat yang kurang</b> → <b>buat dokumen</b> → <b>simpan ke Drive & tempel tautan</b> → <b>tulis DKA</b> → <b>latihan wawancara</b> → <b>tampilkan di Mode Asesor</b>.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn btn-gold" id="pdDoc">Unduh panduan (Word)</button><button class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" onclick="window.print()">Cetak panduan</button></div></div></section>
+  <div class="pd-alur sec">${["Pengaturan", "Pusat Kesiapan", "Pembuat Dokumen", "Drive + Berkas", "DKA", "Simulasi", "Mode Asesor"].map((x, i) => `<span><b>${i + 1}</b>${x}</span>`).join("")}</div>
+  <h2 class="sec">A. Persiapan awal (koordinator)</h2>${P.mulai.map(blok).join("")}
+  <h2 class="sec">B. Pekerjaan sehari-hari (PJ & guru)</h2>${P.kerja.map(blok).join("")}
+  <h2 class="sec">C. Bekerja bersama tim</h2><section class="card sec"><p>${P.tim[0]}</p><ol class="pd-steps">${P.tim[1].map(x => `<li>${x}</li>`).join("")}</ol></section>
+  <h2 class="sec">D. Pertanyaan umum</h2><div class="card sec">${P.tanya.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>`;
+}
+function panduanDoc() {
+  const P = window.PANDUAN, s = S.sekolah; let no = 0;
+  const blok = ([t, sub, steps, , tip]) => { no++; return `<h3>${no}. ${t}</h3><p><i>${sub}</i></p><ol>${steps.map(x => `<li>${x}</li>`).join("")}</ol>${tip ? `<p style="background:#f6eed8;padding:4pt 6pt"><b>Tips:</b> ${tip}</p>` : ""}`; };
+  return `<html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial;font-size:11pt;line-height:1.45}h1{font-size:16pt;text-align:center;margin:0}h2{font-size:13pt;color:#14254a;border-bottom:1px solid #14254a;margin-top:16pt}h3{font-size:11.5pt;margin:10pt 0 2pt}.kop{text-align:center;border-bottom:3px double #14254a;padding-bottom:6pt;margin-bottom:10pt}.tag{font-weight:bold}</style></head><body>
+  <div class="kop"><div style="font-size:10pt">${esc((s.yayasan || "").toUpperCase())}</div><div style="font-size:15pt;font-weight:bold">${esc((s.namaResmi || s.nama).toUpperCase())}</div><div style="font-size:9pt">NPSN ${esc(s.npsn)} · ${esc(s.alamat)}</div></div>
+  <h1>PANDUAN PENGGUNAAN<br>APLIKASI ADMINISTRASI AKREDITASI</h1><p style="text-align:center">${esc(s.tahun)} · ${esc(location.origin + location.pathname)}</p>
+  <p><b>Alur singkat:</b> Pengaturan → Pusat Kesiapan → Pembuat Dokumen → simpan ke Drive & tempel tautan di Berkas A–M → tulis DKA → Simulasi Visitasi → Mode Asesor.</p>
+  <h2>A. Persiapan awal (koordinator)</h2>${P.mulai.map(blok).join("")}
+  <h2>B. Pekerjaan sehari-hari (PJ & guru)</h2>${P.kerja.map(blok).join("")}
+  <h2>C. Bekerja bersama tim</h2><p>${P.tim[0]}</p><ol>${P.tim[1].map(x => `<li>${x}</li>`).join("")}</ol>
+  <h2>D. Pertanyaan umum</h2>${P.tanya.map(([q, a]) => `<p><b>${q}</b><br>${a}</p>`).join("")}</body></html>`;
 }
 
 /* ---------- Halaman: Referensi ---------- */
@@ -663,6 +692,7 @@ function bind(r) {
     $("#buatSemua").onchange = e => { buatSemua = e.target.checked; route(); };
     const it = allItems().find(i => i.id === state.buatId); if (it && TPL[it.id]) { isiFormBuat(it); if (matchMedia("(max-width:860px)").matches) setTimeout(() => $("#buatPanel")?.scrollIntoView({ behavior: "smooth" }), 50); }
   }
+  if (r === "panduan") $("#pdDoc").onclick = () => download("Panduan-Aplikasi-Akreditasi.doc", panduanDoc(), "application/msword");
   if (r === "simulasi") {
     $$("[data-sim]").forEach(b => b.onclick = () => { S.sim[b.dataset.sim] = { v: +b.dataset.v, upd: now() }; save(); $$(`[data-sim="${b.dataset.sim}"]`).forEach(x => x.className = x === b ? "on v" + b.dataset.v : ""); refreshSide(); });
     $$("[data-lt]").forEach(b => b.onclick = () => { S.sim[latih[0] + "-" + latih[1]] = { v: +b.dataset.lt, upd: now() }; save(); latih = null; route(); window.scrollTo(0, 0); });
