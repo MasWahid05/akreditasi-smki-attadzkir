@@ -25,6 +25,13 @@ window.PANDUAN = {
       "Klik <b>Buat & unduh</b>. File Word/Excel berkop langsung terunduh; status berkas berubah menjadi <i>Disiapkan</i>.",
       "Buka file di Word/Excel, lengkapi bagian yang masih <span style=\"background:#fff3b0;padding:0 4px\">kuning</span>, cetak & tandatangani bila perlu."
     ], "#buat", "Klik Simpan isian bila belum selesai — isian tersimpan dan bisa dilanjutkan, lalu dibuat ulang kapan saja."],
+    ["Gambar & foto oleh Tim DKV", "Oleh guru Konsentrasi Keahlian DKV.", [
+      "Buka <b>Gambar Tim DKV</b>. Koordinator mengisi nama guru DKV untuk setiap peran (desain, tata letak, foto, cetak), lalu <b>Simpan nama tim</b>.",
+      "Klik <b>WA</b> di samping nama guru untuk mengirim daftar gambar yang menjadi tugasnya.",
+      "Guru DKV membuat desain/foto sesuai ukuran di daftar, memakai foto asli kegiatan sekolah dan logo resmi.",
+      "Simpan hasilnya di Drive, klik <b>+ Tautan</b> untuk menempel tautannya, lalu tandai <b>Selesai</b>.",
+      "Tempel gambar ke kotak <b>TEMPAT GAMBAR</b> di dokumen terkait (Word: klik kotak › Sisipkan › Gambar)."
+    ], "#gambar", "Gunakan filter peran untuk melihat tugas satu guru saja; unduh CSV untuk rapat tim."],
     ["Menyimpan bukti & tautan Drive", "Setelah dokumen selesai.", [
       "Unggah dokumen final (atau hasil pindai bertanda tangan) ke folder Google Drive akreditasi.",
       "Di Drive: klik kanan → Bagikan → Akses umum: <b>Siapa saja yang memiliki link</b> (Pelihat) → Salin link.",
