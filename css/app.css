@@ -278,14 +278,3 @@ details.hint summary{cursor:pointer;font-weight:700}details.hint ul{margin:.3em 
 .pd-alur b{width:24px;height:24px;border-radius:50%;background:var(--gold);color:#222;display:grid;place-items:center;font-size:.78rem}
 details.faq{border-bottom:1px solid var(--line);padding:10px 0}details.faq summary{font-weight:700;cursor:pointer}details.faq p{margin:.5em 0 0;color:var(--muted)}
 @media print{details.faq{display:block}details.faq p{display:block}}
-
-/* Gambar Tim DKV */
-.tim{display:grid;gap:8px}.tim-r{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:end}
-.tim-r label{display:grid;gap:3px;font-size:.8rem;color:var(--muted)}.tim-r input{min-height:38px;min-width:0}
-.tim .btn-primary{justify-self:start;margin-top:4px}
-.gdoc{margin-top:12px}.gdoc-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}.gdoc-h .tpl{margin-left:8px}
-.grow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.gact{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-@media (max-width:640px){.grow{flex-direction:column;align-items:stretch}.gact{justify-content:flex-start}}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-#gP,#gS{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}

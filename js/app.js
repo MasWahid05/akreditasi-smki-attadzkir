@@ -15,7 +15,7 @@ const FOLD = Object.fromEntries(FOLDER.map(f => [f.f, f]));
 /* ---------- Penyimpanan ---------- */
 let S;
 function blank() {
-  return { sekolah: { ...SEKOLAH_DEFAULT, upd: 0 }, items: {}, custom: [], deleted: {}, dka: {}, guru: [], tahap: {}, pjFolder: {}, isian: {}, sim: {}, gambar: {}, timDkv: {}, theme: "" };
+  return { sekolah: { ...SEKOLAH_DEFAULT, upd: 0 }, items: {}, custom: [], deleted: {}, dka: {}, guru: [], tahap: {}, pjFolder: {}, isian: {}, sim: {}, theme: "" };
 }
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
@@ -58,7 +58,6 @@ const PAGES = {
   berkas: ["Berkas A–M", "Ceklis dokumen sesuai folder BERKAS AKREDITASI 2027", pBerkas],
   instrumen: ["Instrumen & DKA", "4 komponen · 14 butir visitasi (IA 2024 revisi 2025)", pInstrumen],
   simulasi: ["Simulasi Visitasi", "Latihan wawancara asesor per butir", pSimulasi],
-  gambar: ["Gambar Tim DKV", "Desain, infografis & foto dokumentasi yang disiapkan guru DKV", pGambar],
   perangkat: ["Perangkat Ajar Guru", "Kelengkapan perangkat setiap guru", pPerangkat],
   tahapan: ["Tahapan & Jadwal", "Langkah menuju visitasi", pTahapan],
   asesor: ["Mode Asesor", "Tampilan rapi untuk ditunjukkan saat visitasi", pAsesor],
@@ -642,8 +641,6 @@ function mergeIn(inc) {
   const ids = new Set(S.custom.map(c => c.id)); (inc.custom || []).forEach(c => { if (c && c.id && !ids.has(c.id)) S.custom.push(c); });
   for (const id in inc.isian || {}) if (newer(S.isian[id], inc.isian[id])) S.isian[id] = inc.isian[id];
   for (const id in inc.sim || {}) if (newer(S.sim[id], inc.sim[id])) S.sim[id] = inc.sim[id];
-  for (const id in inc.gambar || {}) if (newer(S.gambar[id], inc.gambar[id])) S.gambar[id] = inc.gambar[id];
-  for (const id in inc.timDkv || {}) if (newer(S.timDkv[id], inc.timDkv[id])) S.timDkv[id] = inc.timDkv[id];
   Object.assign(S.deleted, inc.deleted || {});
   for (const k in inc.pjFolder || {}) if (!S.pjFolder[k]) S.pjFolder[k] = inc.pjFolder[k];
   const gn = new Set(S.guru.map(g => g.n.toLowerCase()));
@@ -654,46 +651,6 @@ function dkaText() { return BUTIR.map(b => `BUTIR ${b.no} — ${b.judul}\n${"-".
 function dkaDoc() {
   const body = KOMPONEN.map(k => `<h2 style="color:#14254a">Komponen ${k.k}. ${esc(k.nama)}</h2>` + BUTIR.filter(b => b.k === k.k).map(b => `<h3>Butir ${b.no}. ${esc(b.judul)}</h3><p>${esc((S.dka[b.no]?.v || "(belum ditulis)").trim()).replace(/\n/g, "<br>")}</p>`).join("")).join("");
   return `<html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial;font-size:12pt;line-height:1.5}h1{font-size:16pt;text-align:center}h2{font-size:14pt;margin-top:18pt}h3{font-size:12pt}</style></head><body><h1>DESKRIPSI KINERJA ASESI (DKA)<br>${esc(S.sekolah.nama.toUpperCase())}</h1><p style="text-align:center">${esc(S.sekolah.tahun)}</p>${body}</body></html>`;
-}
-
-/* ---------- Gambar Tim DKV ---------- */
-let gSt = { p: "", s: "" };
-const GLIST = window.GAMBAR || [], GPERAN = window.GAMBAR_PERAN || {};
-const gNama = p => (S.timDkv[p]?.n || "").trim() || GPERAN[p] || p;
-const gStat = k => S.gambar[k]?.st || 0;
-function gWa(p) {
-  const l = GLIST.filter(g => g.p === p && gStat(g.k) < 2);
-  return `*Tugas Gambar Akreditasi ${S.sekolah.nama}*\nPenanggung jawab: ${gNama(p)} (${GPERAN[p]})\n\nGambar yang perlu disiapkan (${l.length}):\n` +
-    l.map((g, i) => `${i + 1}. [${g.id}] ${g.g} — ${g.u} — tenggat ${g.t}`).join("\n") +
-    `\n\nKetentuan: pakai foto asli kegiatan sekolah, logo resmi, resolusi min. 1600 px. Simpan di Drive akreditasi sesuai kode berkas, lalu tandai selesai di ${location.origin + location.pathname}#gambar`;
-}
-function pGambar() {
-  const V = ["Belum", "Proses", "Selesai"];
-  const c = [0, 0, 0]; GLIST.forEach(g => c[gStat(g.k)]++);
-  const N = GLIST.length || 1, pct = Math.round(c[2] / N * 100);
-  const list = GLIST.filter(g => (!gSt.p || g.p === gSt.p) && (gSt.s === "" || gStat(g.k) === +gSt.s));
-  const docs = [...new Set(list.map(g => g.id))];
-  const AI = allItems(), nm = id => AI.find(i => i.id === id)?.n || id;
-  return `<div class="grid g2 sec" style="margin-top:0;align-items:start">
-  <div class="card"><div class="sec-h"><h2>${c[2]}/${GLIST.length} gambar selesai · ${pct}%</h2></div>
-    <div class="bar" role="img" aria-label="${pct}% selesai"><i class="b2" style="width:${c[2] / N * 100}%"></i><i class="b1" style="width:${c[1] / N * 100}%"></i></div>
-    <p class="muted" style="font-size:.88rem;margin:10px 0 0">Semua gambar, desain, dan foto dokumentasi akreditasi dikerjakan guru Konsentrasi Keahlian DKV. Setiap gambar punya kotak <b>TEMPAT GAMBAR</b> di dokumennya. Setelah jadi: simpan ke Drive, tempel tautannya di sini, lalu tandai <b>Selesai</b>.</p>
-    <div class="toolbar" style="margin-top:10px"><button class="btn btn-sm btn-ghost" id="gCsv">⬇ Unduh daftar (CSV)</button></div></div>
-  <div class="card"><div class="sec-h"><h2>Tim DKV</h2></div>
-    <form id="fTim" class="tim">${Object.keys(GPERAN).map(p => { const n = GLIST.filter(g => g.p === p), d = n.filter(g => gStat(g.k) === 2).length; return `<div class="tim-r">
-      <label><span>${esc(GPERAN[p])}</span><input name="${p}" value="${esc(S.timDkv[p]?.n || "")}" placeholder="Nama guru DKV" autocomplete="off"></label>
-      <span class="tag ${d === n.length ? "s2" : d ? "s1" : "s0"}">${d}/${n.length}</span>
-      <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(gWa(p))}" title="Kirim daftar tugas via WhatsApp">WA</a></div>`; }).join("")}
-      <button class="btn btn-sm btn-primary" type="submit">Simpan nama tim</button></form></div></div>
-  <div class="toolbar sec"><label class="sr-only" for="gP">Peran</label><select id="gP"><option value="">Semua peran</option>${Object.keys(GPERAN).map(p => `<option value="${p}" ${gSt.p === p ? "selected" : ""}>${esc(gNama(p))}</option>`).join("")}</select>
-    <label class="sr-only" for="gS">Status</label><select id="gS"><option value="">Semua status</option>${V.map((v, i) => `<option value="${i}" ${gSt.s === String(i) ? "selected" : ""}>${v}</option>`).join("")}</select>
-    <span class="muted">${list.length} gambar</span></div>
-  ${docs.length ? docs.map(id => `<div class="card gdoc"><div class="gdoc-h"><b>${esc(id)} · ${esc(nm(id))}</b><span>${tplLink(id)} <a class="tpl" href="#buat/${id}">✎ Buat</a></span></div>
-    ${list.filter(g => g.id === id).map(g => { const v = gStat(g.k), u = S.gambar[g.k]?.url; return `<div class="grow">
-      <div><div>${esc(g.g)}</div><div class="muted" style="font-size:.82rem">${esc(g.j)} · ${esc(g.u)} · ${esc(gNama(g.p))} · tenggat ${esc(g.t)}</div></div>
-      <div class="gact">${u ? `<a class="drive" href="${esc(u)}" target="_blank" rel="noopener">Buka</a>` : ""}<button class="btn btn-sm btn-ghost" data-gurl="${g.k}">${u ? "Ubah tautan" : "+ Tautan"}</button>
-      <span class="seg" role="group" aria-label="Status gambar">${V.map((l, j) => `<button class="${v === j ? "on v" + j : ""}" data-gst="${g.k}" data-v="${j}">${l}</button>`).join("")}</span></div></div>`; }).join("")}</div>`).join("")
-    : `<div class="card"><p class="muted">Tidak ada gambar untuk filter ini.</p></div>`}`;
 }
 
 /* ---------- Pengikatan event per halaman ---------- */
@@ -736,14 +693,6 @@ function bind(r) {
     const it = allItems().find(i => i.id === state.buatId); if (it && TPL[it.id]) { isiFormBuat(it); if (matchMedia("(max-width:860px)").matches) setTimeout(() => $("#buatPanel")?.scrollIntoView({ behavior: "smooth" }), 50); }
   }
   if (r === "panduan") $("#pdDoc").onclick = () => download("Panduan-Aplikasi-Akreditasi.doc", panduanDoc(), "application/msword");
-  if (r === "gambar") {
-    $("#gP").onchange = e => { gSt.p = e.target.value; route(); };
-    $("#gS").onchange = e => { gSt.s = e.target.value; route(); };
-    $("#fTim").onsubmit = e => { e.preventDefault(); Object.keys(GPERAN).forEach(p => { const v = e.target[p].value.trim(); if (v !== (S.timDkv[p]?.n || "")) S.timDkv[p] = { n: v, upd: now() }; }); save(); toast("Nama tim DKV disimpan"); route(); };
-    $$("[data-gst]").forEach(b => b.onclick = () => { const k = b.dataset.gst; S.gambar[k] = { ...(S.gambar[k] || {}), st: +b.dataset.v, upd: now() }; save(); route(); });
-    $$("[data-gurl]").forEach(b => b.onclick = () => { const k = b.dataset.gurl, o = S.gambar[k] || {}; const u = prompt("Tautan Google Drive gambar ini:", o.url || ""); if (u === null) return; const t = u.trim(); if (t && !safeUrl(t)) return toast("Tautan harus diawali https://"); S.gambar[k] = { ...o, url: t, st: t && !o.st ? 1 : (o.st || 0), upd: now() }; save(); route(); });
-    $("#gCsv").onclick = () => { const rows = GLIST.map(g => [g.id, g.g, g.j, g.u, gNama(g.p), g.t, ["Belum", "Proses", "Selesai"][gStat(g.k)], S.gambar[g.k]?.url].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")); download("tugas-gambar-tim-dkv.csv", "\ufeffKode;Gambar;Jenis;Ukuran;PJ;Tenggat;Status;Tautan\n" + rows.join("\n"), "text/csv"); };
-  }
   if (r === "simulasi") {
     $$("[data-sim]").forEach(b => b.onclick = () => { S.sim[b.dataset.sim] = { v: +b.dataset.v, upd: now() }; save(); $$(`[data-sim="${b.dataset.sim}"]`).forEach(x => x.className = x === b ? "on v" + b.dataset.v : ""); refreshSide(); });
     $$("[data-lt]").forEach(b => b.onclick = () => { S.sim[latih[0] + "-" + latih[1]] = { v: +b.dataset.lt, upd: now() }; save(); latih = null; route(); window.scrollTo(0, 0); });
